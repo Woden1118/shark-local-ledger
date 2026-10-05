@@ -1,0 +1,86 @@
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { DayGroup } from '../../types';
+import { Colors } from '../../constants/theme';
+import { TransactionItem } from './TransactionItem';
+
+interface TransactionDayGroupProps {
+  group: DayGroup;
+}
+
+export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group }) => {
+  return (
+    <View style={styles.groupContainer}>
+      {/* Group Header */}
+      <View style={styles.headerRow}>
+        <View style={styles.dateCol}>
+          <Text style={styles.dateText}>{group.displayDate}</Text>
+          <Text style={styles.dayOfWeekText}>{group.dayOfWeek}</Text>
+        </View>
+
+        <View style={styles.totalCol}>
+          {group.totalExpense > 0 ? (
+            <Text style={styles.totalText}>
+              支出: {group.totalExpense.toFixed(2)}
+            </Text>
+          ) : null}
+          {group.totalIncome > 0 ? (
+            <Text style={[styles.totalText, styles.totalIncomeText]}>
+              收入: {group.totalIncome.toFixed(2)}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      {/* Item Rows */}
+      <View style={styles.itemsWrapper}>
+        {group.transactions.map((tx) => (
+          <TransactionItem key={tx.id} transaction={tx} />
+        ))}
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  groupContainer: {
+    marginBottom: 8,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#F7F8FA',
+  },
+  dateCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dateText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  dayOfWeekText: {
+    fontSize: 13,
+    color: Colors.textMuted,
+  },
+  totalCol: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  totalText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  totalIncomeText: {
+    color: Colors.incomeGreen,
+  },
+  itemsWrapper: {
+    backgroundColor: '#FFFFFF',
+  },
+});

@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Production",
-    "slug": "Production",
+    "name": "鲨鱼记账 (本地版)",
+    "slug": "shark-bookkeeping",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

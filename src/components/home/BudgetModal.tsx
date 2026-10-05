@@ -1,0 +1,160 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Modal,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Colors } from '../../constants/theme';
+import { useBookkeeping } from '../../context/BookkeepingContext';
+
+interface BudgetModalProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) => {
+  const { currentYear, currentMonth, budget, updateBudget, monthlySummary } = useBookkeeping();
+  const [val, setVal] = useState<string>(budget.toString());
+
+  const handleSave = () => {
+    const num = parseFloat(val);
+    if (!isNaN(num) && num >= 0) {
+      updateBudget(num);
+    }
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <TouchableWithoutFeedback onPress={onClose}>
+        <View style={styles.overlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.keyboardView}
+          >
+            <TouchableWithoutFeedback>
+              <View style={styles.card}>
+                <Text style={styles.title}>
+                  设置 {currentYear}年{currentMonth}月 预算
+                </Text>
+
+                <Text style={styles.subInfo}>
+                  本月当前已支出: ¥{monthlySummary.totalExpense.toFixed(2)}
+                </Text>
+
+                <View style={styles.inputContainer}>
+                  <Text style={styles.currencySymbol}>¥</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={val}
+                    onChangeText={setVal}
+                    keyboardType="numeric"
+                    placeholder="请输入预算金额"
+                    placeholderTextColor={Colors.textPlaceholder}
+                    autoFocus
+                  />
+                </View>
+
+                <View style={styles.btnRow}>
+                  <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+                    <Text style={styles.cancelText}>取消</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
+                    <Text style={styles.saveText}>保存</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </KeyboardAvoidingView>
+        </View>
+      </TouchableWithoutFeedback>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  keyboardView: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  card: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.textDark,
+    textAlign: 'center',
+  },
+  subInfo: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.primaryYellow,
+    marginTop: 20,
+    paddingBottom: 8,
+  },
+  currencySymbol: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: Colors.textDark,
+    marginRight: 8,
+  },
+  input: {
+    flex: 1,
+    fontSize: 24,
+    fontWeight: '700',
+    color: Colors.textDark,
+  },
+  btnRow: {
+    flexDirection: 'row',
+    marginTop: 24,
+    gap: 12,
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F2F3F5',
+    alignItems: 'center',
+  },
+  cancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  saveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.primaryYellow,
+    alignItems: 'center',
+  },
+  saveText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textDark,
+  },
+});
