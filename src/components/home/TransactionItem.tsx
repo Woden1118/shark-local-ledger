@@ -4,8 +4,8 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
+import { Alert } from '../common/AppDialog';
 import { Ionicons } from '@expo/vector-icons';
 import { Transaction } from '../../types';
 import { Colors } from '../../constants/theme';
@@ -16,7 +16,13 @@ interface TransactionItemProps {
 }
 
 export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction }) => {
-  const { openAddModal, removeTransaction, triggerHaptic } = useBookkeeping();
+  const {
+    openAddModal,
+    removeTransaction,
+    undoRemoveTransaction,
+    saveTemplateFromTransaction,
+    triggerHaptic,
+  } = useBookkeeping();
 
   const handlePress = () => {
     triggerHaptic('impact');
@@ -37,9 +43,22 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction })
               {
                 text: '删除',
                 style: 'destructive',
-                onPress: () => removeTransaction(transaction.id),
+                onPress: () => {
+                  removeTransaction(transaction.id);
+                  Alert.alert('已删除', '这笔账单已删除', [
+                    { text: '知道了', style: 'cancel' },
+                    { text: '撤销', onPress: undoRemoveTransaction },
+                  ]);
+                },
               },
             ]);
+          },
+        },
+        {
+          text: '存为常用',
+          onPress: () => {
+            saveTemplateFromTransaction(transaction);
+            Alert.alert('已保存', '以后可以从常用模板快速记账。');
           },
         },
         { text: '取消', style: 'cancel' },
@@ -57,6 +76,8 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction })
       style={styles.container}
       activeOpacity={0.65}
       onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={`账单 ${transaction.remark || transaction.categoryName} ${transaction.amount.toFixed(2)} 元`}
     >
       {/* Icon Circle */}
       <View

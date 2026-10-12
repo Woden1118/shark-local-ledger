@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,14 @@ interface BudgetModalProps {
 export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) => {
   const { currentYear, currentMonth, budget, updateBudget, monthlySummary } = useBookkeeping();
   const [val, setVal] = useState<string>(budget.toString());
+
+  // A budget is stored per month. Refresh the field every time the sheet opens
+  // so switching months never shows the previous month's amount.
+  useEffect(() => {
+    if (!visible) return;
+    const timeout = setTimeout(() => setVal(budget > 0 ? budget.toString() : ''), 0);
+    return () => clearTimeout(timeout);
+  }, [visible, budget]);
 
   const handleSave = () => {
     const num = parseFloat(val);
@@ -58,6 +66,8 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
                     placeholder="请输入预算金额"
                     placeholderTextColor={Colors.textPlaceholder}
                     autoFocus
+                    accessibilityLabel="本月预算金额"
+                    returnKeyType="done"
                   />
                 </View>
 

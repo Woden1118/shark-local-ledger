@@ -1,11 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import {
   Transaction,
   DayGroup,
   MonthlySummary,
   Category,
-  TransactionType,
+  TransactionTemplate,
 } from '../types';
 import * as db from '../database/db';
 
@@ -18,10 +18,15 @@ interface BookkeepingContextType {
   budget: number;
   updateBudget: (amount: number) => void;
   categories: Category[];
+  templates: TransactionTemplate[];
+  dataVersion: number;
+  saveTemplateFromTransaction: (tx: Transaction, name?: string) => void;
+  deleteTemplate: (id: string) => void;
   refreshData: () => void;
   addNewTransaction: (data: Omit<Transaction, 'id' | 'createdAt'>) => void;
   editTransaction: (tx: Transaction) => void;
   removeTransaction: (id: string) => void;
+  undoRemoveTransaction: () => void;
   isAddModalVisible: boolean;
   openAddModal: (txToEdit?: Transaction) => void;
   closeAddModal: () => void;
@@ -44,8 +49,11 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     totalIncome: 0,
     balance: 0,
   });
-  const [budget, setBudget] = useState<number>(3000);
+  const [budget, setBudget] = useState<number>(0);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [templates, setTemplates] = useState<TransactionTemplate[]>([]);
+  const [dataVersion, setDataVersion] = useState(0);
+  const lastDeletedTransaction = useRef<Transaction | null>(null);
 
   const [isAddModalVisible, setIsAddModalVisible] = useState<boolean>(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
@@ -80,13 +88,25 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
       const cats = db.getCategories();
       setCategories(cats);
+      setTemplates(db.getTemplates());
+      setDataVersion((version) => version + 1);
     } catch (e) {
       console.error('Failed to load bookkeeping data:', e);
     }
-  }, [currentYear, currentMonth]);
+  }, [
+    currentYear,
+    currentMonth,
+    setMonthlySummary,
+    setGroupedTransactions,
+    setBudget,
+    setCategories,
+    setTemplates,
+    setDataVersion,
+  ]);
 
   useEffect(() => {
-    refreshData();
+    const timeout = setTimeout(refreshData, 0);
+    return () => clearTimeout(timeout);
   }, [refreshData]);
 
   const setCurrentYearMonth = (year: number, month: number) => {
@@ -115,8 +135,38 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const removeTransaction = (id: string) => {
+    const deleted = db.getTransaction(id);
+    if (deleted) lastDeletedTransaction.current = deleted;
     db.deleteTransaction(id);
     triggerHaptic('warning');
+    refreshData();
+  };
+
+  const undoRemoveTransaction = () => {
+    if (!lastDeletedTransaction.current) return;
+    db.restoreTransaction(lastDeletedTransaction.current);
+    lastDeletedTransaction.current = null;
+    triggerHaptic('success');
+    refreshData();
+  };
+
+  const saveTemplateFromTransaction = (tx: Transaction, name?: string) => {
+    db.addTemplate({
+      name: name?.trim() || tx.remark?.trim() || tx.categoryName,
+      amount: tx.amount,
+      type: tx.type,
+      categoryId: tx.categoryId,
+      categoryName: tx.categoryName,
+      categoryIcon: tx.categoryIcon,
+      categoryColor: tx.categoryColor,
+      remark: tx.remark,
+    });
+    triggerHaptic('success');
+    refreshData();
+  };
+
+  const deleteTemplate = (id: string) => {
+    db.deleteTemplate(id);
     refreshData();
   };
 
@@ -146,10 +196,15 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
         budget,
         updateBudget,
         categories,
+        templates,
+        dataVersion,
+        saveTemplateFromTransaction,
+        deleteTemplate,
         refreshData,
         addNewTransaction,
         editTransaction,
         removeTransaction,
+        undoRemoveTransaction,
         isAddModalVisible,
         openAddModal,
         closeAddModal,

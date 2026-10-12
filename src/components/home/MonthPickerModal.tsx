@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,12 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
   const { currentYear, currentMonth, setCurrentYearMonth, triggerHaptic } = useBookkeeping();
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
 
+  useEffect(() => {
+    if (!visible) return;
+    const timeout = setTimeout(() => setSelectedYear(currentYear), 0);
+    return () => clearTimeout(timeout);
+  }, [visible, currentYear]);
+
   const months = Array.from({ length: 12 }, (_, i) => i + 1);
 
   const handleSelectMonth = (m: number) => {
@@ -39,6 +45,9 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
                 <TouchableOpacity
                   style={styles.arrowBtn}
                   onPress={() => setSelectedYear((y) => y - 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="上一年"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   <Ionicons name="chevron-back" size={20} color={Colors.textDark} />
                 </TouchableOpacity>
@@ -48,6 +57,9 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
                 <TouchableOpacity
                   style={styles.arrowBtn}
                   onPress={() => setSelectedYear((y) => y + 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="下一年"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   <Ionicons name="chevron-forward" size={20} color={Colors.textDark} />
                 </TouchableOpacity>
@@ -62,6 +74,9 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
                       key={m}
                       style={[styles.monthItem, isSelected && styles.monthItemActive]}
                       onPress={() => handleSelectMonth(m)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`${selectedYear}年${m}月`}
                     >
                       <Text style={[styles.monthText, isSelected && styles.monthTextActive]}>
                         {m} 月
@@ -71,7 +86,12 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
                 })}
               </View>
 
-              <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="关闭月份选择"
+              >
                 <Text style={styles.cancelText}>关闭</Text>
               </TouchableOpacity>
             </View>

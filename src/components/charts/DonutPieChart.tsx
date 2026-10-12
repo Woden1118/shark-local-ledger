@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import Svg, { G, Path, Circle, Text as SvgText } from 'react-native-svg';
+import Svg, { G, Circle, Text as SvgText } from 'react-native-svg';
+import { ChartSlice } from './ChartSlice';
 import { CategoryStat } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
@@ -17,7 +18,8 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
   type,
 }) => {
   const { triggerHaptic } = useBookkeeping();
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const selectedIdx = data.findIndex((stat) => stat.categoryId === selectedCategoryId);
 
   const size = 260;
   const center = size / 2;
@@ -82,13 +84,20 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
     const x4 = center + rIn * Math.cos(startAngle);
     const y4 = center + rIn * Math.sin(startAngle);
 
-    const largeArc = sliceAngle > Math.PI ? 1 : 0;
+    const middleAngle = (startAngle + endAngle) / 2;
+    const outerMiddleX = center + rOut * Math.cos(middleAngle);
+    const outerMiddleY = center + rOut * Math.sin(middleAngle);
+    const innerMiddleX = center + rIn * Math.cos(middleAngle);
+    const innerMiddleY = center + rIn * Math.sin(middleAngle);
 
     const pathData = [
       `M ${x1} ${y1}`,
-      `A ${rOut} ${rOut} 0 ${largeArc} 1 ${x2} ${y2}`,
+      // Two arcs also draw a full circle when one category occupies 100%.
+      `A ${rOut} ${rOut} 0 0 1 ${outerMiddleX} ${outerMiddleY}`,
+      `A ${rOut} ${rOut} 0 0 1 ${x2} ${y2}`,
       `L ${x3} ${y3}`,
-      `A ${rIn} ${rIn} 0 ${largeArc} 0 ${x4} ${y4}`,
+      `A ${rIn} ${rIn} 0 0 0 ${innerMiddleX} ${innerMiddleY}`,
+      `A ${rIn} ${rIn} 0 0 0 ${x4} ${y4}`,
       'Z',
     ].join(' ');
 
@@ -102,14 +111,14 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
     });
   });
 
-  const activeStat = selectedIdx !== null ? data[selectedIdx] : null;
+  const activeStat = selectedIdx >= 0 ? data[selectedIdx] : null;
 
   const handleSlicePress = (idx: number) => {
     triggerHaptic('selection');
     if (selectedIdx === idx) {
-      setSelectedIdx(null);
+      setSelectedCategoryId(null);
     } else {
-      setSelectedIdx(idx);
+      setSelectedCategoryId(data[idx].categoryId);
     }
   };
 
@@ -119,10 +128,11 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
         <Svg width={size} height={size}>
           <G>
             {slices.map((slice) => (
-              <Path
+              <ChartSlice
                 key={slice.index}
                 d={slice.path}
                 fill={slice.color}
+                label={`饼图分类 ${slice.stat.categoryName}`}
                 onPress={() => handleSlicePress(slice.index)}
               />
             ))}
@@ -133,7 +143,9 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
         <TouchableOpacity
           style={[styles.centerOverlay, { width: innerRadius * 2, height: innerRadius * 2 }]}
           activeOpacity={0.9}
-          onPress={() => setSelectedIdx(null)}
+          onPress={() => setSelectedCategoryId(null)}
+          accessibilityRole="button"
+          accessibilityLabel="显示统计总额"
         >
           {activeStat ? (
             <>
@@ -171,6 +183,9 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
               key={stat.categoryId}
               style={[styles.legendChip, isSelected && styles.legendChipSelected]}
               onPress={() => handleSlicePress(idx)}
+              accessibilityRole="button"
+              accessibilityLabel={`查看分类统计 ${stat.categoryName}`}
+              accessibilityState={{ selected: isSelected }}
             >
               <View style={[styles.legendDot, { backgroundColor: color }]} />
               <Text style={styles.legendText}>{stat.categoryName}</Text>

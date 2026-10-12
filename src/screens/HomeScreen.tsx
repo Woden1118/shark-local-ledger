@@ -69,13 +69,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
               {currentYear}年{currentMonth}月 暂无记账
             </Text>
             <Text style={styles.emptySubtitle}>
-              点击下方黄色“+”号，记下今天的第一笔开销吧！
+              记下第一笔消费，月底就能看清钱花在哪里。
             </Text>
             <TouchableOpacity
               style={styles.emptyAddBtn}
               onPress={() => openAddModal()}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="立即记一笔"
             >
+              <Ionicons name="add" size={18} color={Colors.textDark} />
               <Text style={styles.emptyAddBtnText}>立即记一笔</Text>
             </TouchableOpacity>
           </View>
@@ -109,13 +112,19 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingTop: 8,
+    // Leave room for the floating tab bar button and the iPhone home indicator.
+    paddingBottom: 112,
   },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 80,
+    marginHorizontal: 16,
+    marginTop: 36,
+    paddingVertical: 46,
     paddingHorizontal: 32,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
   },
   emptyIconCircle: {
     width: 72,
@@ -124,7 +133,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EBECEF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   emptyTitle: {
     fontSize: 16,
@@ -136,10 +145,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textMuted,
     textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
+    lineHeight: 21,
+    marginBottom: 22,
   },
   emptyAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingVertical: 10,
     paddingHorizontal: 24,
     borderRadius: 20,

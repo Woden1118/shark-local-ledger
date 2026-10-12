@@ -22,7 +22,7 @@ type PeriodType = 'week' | 'month' | 'year';
 type ViewMode = 'pie' | 'trend';
 
 export const ChartsScreen: React.FC = () => {
-  const { currentYear, currentMonth, triggerHaptic } = useBookkeeping();
+  const { dataVersion, triggerHaptic } = useBookkeeping();
 
   const [activeType, setActiveType] = useState<TransactionType>('expense');
   const [activePeriod, setActivePeriod] = useState<PeriodType>('week');
@@ -35,7 +35,7 @@ export const ChartsScreen: React.FC = () => {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }, []);
 
-  const [dateRef, setDateRef] = useState<string>(todayStr);
+  const dateRef = todayStr;
 
   const handleTypeToggle = () => {
     triggerHaptic('selection');
@@ -54,21 +54,23 @@ export const ChartsScreen: React.FC = () => {
 
   // Fetch category stats for ranking & pie chart
   const categoryStats = useMemo(() => {
+    void dataVersion;
     try {
       return db.getCategoryStats(activeType, activePeriod, dateRef);
     } catch {
       return [];
     }
-  }, [activeType, activePeriod, dateRef]);
+  }, [activeType, activePeriod, dateRef, dataVersion]);
 
   // Fetch trend data for trend line
   const trendData = useMemo(() => {
+    void dataVersion;
     try {
       return db.getTrendData(activeType, activePeriod, dateRef);
     } catch {
       return { points: [], total: 0, avg: 0 };
     }
-  }, [activeType, activePeriod, dateRef]);
+  }, [activeType, activePeriod, dateRef, dataVersion]);
 
   const totalAmount = useMemo(() => {
     return categoryStats.reduce((acc, cur) => acc + cur.amount, 0);
@@ -99,6 +101,8 @@ export const ChartsScreen: React.FC = () => {
               style={styles.typeDropdown}
               onPress={handleTypeToggle}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`当前查看${activeType === 'expense' ? '支出' : '收入'}，点击切换`}
             >
               <Text style={styles.typeText}>
                 {activeType === 'expense' ? '支出' : '收入'}
@@ -111,6 +115,9 @@ export const ChartsScreen: React.FC = () => {
               <TouchableOpacity
                 style={[styles.viewModeBtn, viewMode === 'pie' && styles.viewModeBtnActive]}
                 onPress={() => handleViewModeChange('pie')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: viewMode === 'pie' }}
+                accessibilityLabel="饼图视图"
               >
                 <Ionicons
                   name="pie-chart"
@@ -130,6 +137,9 @@ export const ChartsScreen: React.FC = () => {
               <TouchableOpacity
                 style={[styles.viewModeBtn, viewMode === 'trend' && styles.viewModeBtnActive]}
                 onPress={() => handleViewModeChange('trend')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: viewMode === 'trend' }}
+                accessibilityLabel="走势视图"
               >
                 <Ionicons
                   name="trending-up"
@@ -162,6 +172,9 @@ export const ChartsScreen: React.FC = () => {
                   key={p}
                   style={[styles.periodTabItem, isSelected && styles.periodTabItemActive]}
                   onPress={() => handlePeriodChange(p)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel={`按${labelMap[p]}查看`}
                 >
                   <Text
                     style={[
@@ -321,6 +334,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: 112,
   },
 });

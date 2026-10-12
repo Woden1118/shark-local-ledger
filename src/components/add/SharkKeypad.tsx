@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/theme';
@@ -208,6 +207,8 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
             value={remark}
             onChangeText={setRemark}
             maxLength={30}
+            accessibilityLabel="备注"
+            returnKeyType="done"
           />
         </View>
 
@@ -223,16 +224,16 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
       <View style={styles.keysGrid}>
         {/* Row 1 */}
         <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('7')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('7')} accessibilityRole="button" accessibilityLabel="数字 7">
             <Text style={styles.numKeyText}>7</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('8')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('8')} accessibilityRole="button" accessibilityLabel="数字 8">
             <Text style={styles.numKeyText}>8</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('9')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('9')} accessibilityRole="button" accessibilityLabel="数字 9">
             <Text style={styles.numKeyText}>9</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.dateKeyBtn]} onPress={toggleQuickDate}>
+          <TouchableOpacity style={[styles.keyBtn, styles.dateKeyBtn]} onPress={toggleQuickDate} accessibilityRole="button" accessibilityLabel={`记账日期 ${getDateLabel()}`}>
             <Ionicons name="calendar-outline" size={16} color={Colors.textDark} />
             <Text style={styles.dateKeyText}>{getDateLabel()}</Text>
           </TouchableOpacity>
@@ -240,50 +241,52 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
 
         {/* Row 2 */}
         <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('4')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('4')} accessibilityRole="button" accessibilityLabel="数字 4">
             <Text style={styles.numKeyText}>4</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('5')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('5')} accessibilityRole="button" accessibilityLabel="数字 5">
             <Text style={styles.numKeyText}>5</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('6')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('6')} accessibilityRole="button" accessibilityLabel="数字 6">
             <Text style={styles.numKeyText}>6</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.operatorKeyBtn]} onPress={() => handleKeyPress('+')}>
+          <TouchableOpacity style={[styles.keyBtn, styles.operatorKeyBtn]} onPress={() => handleKeyPress('+')} accessibilityRole="button" accessibilityLabel="加号">
             <Text style={styles.operatorText}>+</Text>
           </TouchableOpacity>
         </View>
 
         {/* Row 3 */}
         <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('1')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('1')} accessibilityRole="button" accessibilityLabel="数字 1">
             <Text style={styles.numKeyText}>1</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('2')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('2')} accessibilityRole="button" accessibilityLabel="数字 2">
             <Text style={styles.numKeyText}>2</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('3')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('3')} accessibilityRole="button" accessibilityLabel="数字 3">
             <Text style={styles.numKeyText}>3</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.operatorKeyBtn]} onPress={() => handleKeyPress('-')}>
+          <TouchableOpacity style={[styles.keyBtn, styles.operatorKeyBtn]} onPress={() => handleKeyPress('-')} accessibilityRole="button" accessibilityLabel="减号">
             <Text style={styles.operatorText}>-</Text>
           </TouchableOpacity>
         </View>
 
         {/* Row 4 */}
         <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('.')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('.')} accessibilityRole="button" accessibilityLabel="小数点">
             <Text style={styles.numKeyText}>.</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('0')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('0')} accessibilityRole="button" accessibilityLabel="数字 0">
             <Text style={styles.numKeyText}>0</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('⌫')}>
+          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('⌫')} accessibilityRole="button" accessibilityLabel="删除一位">
             <Ionicons name="backspace-outline" size={24} color={Colors.textDark} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.keyBtn, styles.actionDoneBtn]}
             onPress={handleCompleteOrEqual}
+            accessibilityRole="button"
+            accessibilityLabel={hasOperator ? '计算结果' : '保存账单'}
           >
             <Text style={styles.actionDoneText}>
               {hasOperator ? '=' : '完成'}
@@ -341,7 +344,7 @@ const styles = StyleSheet.create({
     color: Colors.textDark,
   },
   keysGrid: {
-    padding: 6,
+    padding: 8,
     gap: 6,
   },
   keyRow: {
@@ -350,7 +353,7 @@ const styles = StyleSheet.create({
   },
   keyBtn: {
     flex: 1,
-    height: 52,
+    height: 54,
     backgroundColor: '#FFFFFF',
     borderRadius: 8,
     alignItems: 'center',

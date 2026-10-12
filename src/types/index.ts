@@ -22,6 +22,7 @@ export interface Transaction {
   remark: string;
   date: string; // YYYY-MM-DD
   createdAt: number; // timestamp in ms
+  updatedAt?: number; // timestamp in ms; added in schema v2
 }
 
 export interface MonthlySummary {
@@ -61,4 +62,25 @@ export interface TrendPoint {
 export interface Budget {
   yearMonth: string; // YYYY-MM
   amount: number;
+}
+
+/** A reusable quick-entry preset. Amount is represented in yuan in the UI/API. */
+export interface TransactionTemplate {
+  id: string;
+  name: string;
+  amount: number;
+  type: TransactionType;
+  categoryId: string;
+  categoryName: string;
+  categoryIcon: string;
+  categoryColor: string;
+  remark: string;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface AppSetting {
+  key: string;
+  value: string;
+  updatedAt: number;
 }

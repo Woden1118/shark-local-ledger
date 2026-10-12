@@ -1,20 +1,64 @@
 import * as SQLite from 'expo-sqlite';
+import { Platform } from 'react-native';
 import {
+  AppSetting,
   Category,
-  Transaction,
-  MonthlySummary,
-  DayGroup,
   CategoryStat,
-  TrendPoint,
+  DayGroup,
+  MonthlySummary,
+  Transaction,
+  TransactionTemplate,
   TransactionType,
+  TrendPoint,
 } from '../types';
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
 } from '../constants/categories';
+import { fromCents, parseImportedCents, toCents } from './money';
 
 const DB_NAME = 'shark_bookkeeping.db';
+const DATABASE_VERSION = 3;
 let dbInstance: SQLite.SQLiteDatabase | null = null;
+let databasePreparation: Promise<void> | null = null;
+
+type TransactionRow = Omit<Transaction, 'amount'> & {
+  amount?: number | null;
+  amountCents?: number | null;
+};
+
+type CategoryRow = Category & { isCustom?: number | boolean };
+
+type TemplateRow = Omit<TransactionTemplate, 'amount'> & {
+  amount?: number | null;
+  amountCents?: number | null;
+};
+
+export interface ImportPreview {
+  transactions: number;
+  categories: number;
+  templates: number;
+  budgets: number;
+  skipped: number;
+}
+
+/**
+ * The web SQLite worker is initialized asynchronously. Warming it before the
+ * app renders prevents the first synchronous database call from timing out.
+ * Native platforms can continue opening the database synchronously.
+ */
+export async function prepareDatabase(): Promise<void> {
+  if (Platform.OS !== 'web') return;
+
+  if (!databasePreparation) {
+    databasePreparation = (async () => {
+      const database = await SQLite.openDatabaseAsync(DB_NAME);
+      await database.closeAsync();
+    })();
+  }
+
+  await databasePreparation;
+}
 
 export function getDatabase(): SQLite.SQLiteDatabase {
   if (!dbInstance) {
@@ -25,206 +69,168 @@ export function getDatabase(): SQLite.SQLiteDatabase {
 }
 
 function initDatabase(db: SQLite.SQLiteDatabase) {
-  // Create tables
-  db.execSync(`
-    CREATE TABLE IF NOT EXISTS categories (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      icon TEXT NOT NULL,
-      iconFamily TEXT NOT NULL,
-      type TEXT NOT NULL,
-      color TEXT NOT NULL,
-      sortOrder INTEGER DEFAULT 0,
-      isCustom INTEGER DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS transactions (
-      id TEXT PRIMARY KEY,
-      amount REAL NOT NULL,
-      type TEXT NOT NULL,
-      categoryId TEXT NOT NULL,
-      categoryName TEXT NOT NULL,
-      categoryIcon TEXT NOT NULL,
-      categoryColor TEXT NOT NULL,
-      remark TEXT DEFAULT '',
-      date TEXT NOT NULL,
-      createdAt INTEGER NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS budgets (
-      yearMonth TEXT PRIMARY KEY,
-      amount REAL NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_trans_date ON transactions(date);
-    CREATE INDEX IF NOT EXISTS idx_trans_type ON transactions(type);
-  `);
-
-  // Check if categories need seeding
-  const countRow = db.getFirstSync<{ count: number }>(
-    'SELECT count(*) as count FROM categories;'
+  db.execSync(
+    [
+      'PRAGMA journal_mode = WAL;',
+      'PRAGMA foreign_keys = ON;',
+      'CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL, iconFamily TEXT NOT NULL, type TEXT NOT NULL, color TEXT NOT NULL, sortOrder INTEGER DEFAULT 0, isCustom INTEGER DEFAULT 0);',
+      'CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, amount REAL NOT NULL DEFAULT 0, amountCents INTEGER, type TEXT NOT NULL, categoryId TEXT NOT NULL, categoryName TEXT NOT NULL, categoryIcon TEXT NOT NULL, categoryColor TEXT NOT NULL, remark TEXT DEFAULT "", date TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER);',
+      'CREATE TABLE IF NOT EXISTS budgets (yearMonth TEXT PRIMARY KEY, amount REAL NOT NULL DEFAULT 0, amountCents INTEGER);',
+      'CREATE TABLE IF NOT EXISTS templates (id TEXT PRIMARY KEY, name TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, amountCents INTEGER, type TEXT NOT NULL, categoryId TEXT NOT NULL, categoryName TEXT NOT NULL, categoryIcon TEXT NOT NULL, categoryColor TEXT NOT NULL, remark TEXT DEFAULT "", createdAt INTEGER NOT NULL, updatedAt INTEGER);',
+      'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updatedAt INTEGER NOT NULL);',
+      'CREATE INDEX IF NOT EXISTS idx_trans_date ON transactions(date);',
+      'CREATE INDEX IF NOT EXISTS idx_trans_type ON transactions(type);',
+      'CREATE INDEX IF NOT EXISTS idx_templates_type ON templates(type);',
+    ].join('\n')
   );
-  if (!countRow || countRow.count === 0) {
-    const allDefaults = [
-      ...DEFAULT_EXPENSE_CATEGORIES,
-      ...DEFAULT_INCOME_CATEGORIES,
-    ];
-    for (const cat of allDefaults) {
-      db.runSync(
-        `INSERT INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0);`,
-        [
-          cat.id,
-          cat.name,
-          cat.icon,
-          cat.iconFamily,
-          cat.type,
-          cat.color,
-          cat.sortOrder,
-        ]
-      );
-    }
 
-    // Seed a few realistic initial records so user sees immediate results just like the screenshots
-    const today = new Date();
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    const yyyy = today.getFullYear();
-    const mm = pad(today.getMonth() + 1);
-    const dd = pad(today.getDate());
-    const todayStr = `${yyyy}-${mm}-${dd}`;
+  ensureColumn(db, 'transactions', 'amountCents', 'INTEGER');
+  ensureColumn(db, 'transactions', 'updatedAt', 'INTEGER');
+  ensureColumn(db, 'budgets', 'amountCents', 'INTEGER');
+  ensureColumn(db, 'templates', 'amountCents', 'INTEGER');
+  ensureColumn(db, 'templates', 'updatedAt', 'INTEGER');
 
-    // yesterday
-    const yestDate = new Date(today);
-    yestDate.setDate(yestDate.getDate() - 1);
-    const yestStr = `${yestDate.getFullYear()}-${pad(yestDate.getMonth() + 1)}-${pad(yestDate.getDate())}`;
+  db.runSync(
+    'UPDATE transactions SET amountCents = ROUND(amount * 100) WHERE amountCents IS NULL;'
+  );
+  db.runSync('UPDATE budgets SET amountCents = ROUND(amount * 100) WHERE amountCents IS NULL;');
+  db.runSync('UPDATE templates SET amountCents = ROUND(amount * 100) WHERE amountCents IS NULL;');
 
-    // day before yesterday
-    const dbyDate = new Date(today);
-    dbyDate.setDate(dbyDate.getDate() - 2);
-    const dbyStr = `${dbyDate.getFullYear()}-${pad(dbyDate.getMonth() + 1)}-${pad(dbyDate.getDate())}`;
+  const categoryCount = db.getFirstSync<{ count: number }>(
+    'SELECT COUNT(*) AS count FROM categories;'
+  );
+  if (!categoryCount || categoryCount.count === 0) {
+    seedDefaultCategories(db);
+  }
 
-    const seedTransactions: Omit<Transaction, 'id' | 'createdAt'>[] = [
-      {
-        amount: 29.34,
-        type: 'expense',
-        categoryId: 'exp_food',
-        categoryName: '餐饮',
-        categoryIcon: 'restaurant-outline',
-        categoryColor: '#FF7043',
-        remark: '面包',
-        date: todayStr,
-      },
-      {
-        amount: 26.99,
-        type: 'expense',
-        categoryId: 'exp_food',
-        categoryName: '餐饮',
-        categoryIcon: 'restaurant-outline',
-        categoryColor: '#FF7043',
-        remark: '鸭腿饭',
-        date: todayStr,
-      },
-      {
-        amount: 12.5,
-        type: 'expense',
-        categoryId: 'exp_food',
-        categoryName: '餐饮',
-        categoryIcon: 'restaurant-outline',
-        categoryColor: '#FF7043',
-        remark: '炒菜',
-        date: todayStr,
-      },
-      {
-        amount: 5.0,
-        type: 'expense',
-        categoryId: 'exp_transport',
-        categoryName: '交通',
-        categoryIcon: 'subway-outline',
-        categoryColor: '#42A5F5',
-        remark: '地铁',
-        date: yestStr,
-      },
-      {
-        amount: 3.0,
-        type: 'expense',
-        categoryId: 'exp_transport',
-        categoryName: '交通',
-        categoryIcon: 'subway-outline',
-        categoryColor: '#42A5F5',
-        remark: '公交',
-        date: yestStr,
-      },
-      {
-        amount: 377.0,
-        type: 'expense',
-        categoryId: 'exp_transport',
-        categoryName: '交通',
-        categoryIcon: 'subway-outline',
-        categoryColor: '#42A5F5',
-        remark: '火车票',
-        date: dbyStr,
-      },
-    ];
-
-    for (const tx of seedTransactions) {
-      const id = Date.now().toString() + '_' + Math.random().toString(36).substr(2, 5);
-      db.runSync(
-        `INSERT INTO transactions (id, amount, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-        [
-          id,
-          tx.amount,
-          tx.type,
-          tx.categoryId,
-          tx.categoryName,
-          tx.categoryIcon,
-          tx.categoryColor,
-          tx.remark,
-          tx.date,
-          Date.now(),
-        ]
-      );
-    }
+  const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version;');
+  if ((version?.user_version ?? 0) < DATABASE_VERSION) {
+    db.execSync('PRAGMA user_version = ' + DATABASE_VERSION + ';');
   }
 }
 
-// Day of week in Chinese
+function ensureColumn(
+  db: SQLite.SQLiteDatabase,
+  table: 'transactions' | 'budgets' | 'templates',
+  column: string,
+  definition: string
+) {
+  const columns = db.getAllSync<{ name: string }>('PRAGMA table_info(' + table + ');');
+  if (!columns.some((item) => item.name === column)) {
+    db.execSync('ALTER TABLE ' + table + ' ADD COLUMN ' + column + ' ' + definition + ';');
+  }
+}
+
+function seedDefaultCategories(db: SQLite.SQLiteDatabase) {
+  for (const cat of [...DEFAULT_EXPENSE_CATEGORIES, ...DEFAULT_INCOME_CATEGORIES]) {
+    db.runSync(
+      'INSERT OR IGNORE INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom) VALUES (?, ?, ?, ?, ?, ?, ?, 0);',
+      [cat.id, cat.name, cat.icon, cat.iconFamily, cat.type, cat.color, cat.sortOrder]
+    );
+  }
+}
+
+function amountCentsFromRow(row: { amount?: number | null; amountCents?: number | null }) {
+  if (typeof row.amountCents === 'number' && Number.isFinite(row.amountCents)) {
+    return Math.round(row.amountCents);
+  }
+  return toCents(Number(row.amount || 0));
+}
+
+function mapTransaction(row: TransactionRow): Transaction {
+  return {
+    id: String(row.id),
+    amount: fromCents(amountCentsFromRow(row)),
+    type: row.type,
+    categoryId: String(row.categoryId),
+    categoryName: String(row.categoryName),
+    categoryIcon: String(row.categoryIcon),
+    categoryColor: String(row.categoryColor),
+    remark: String(row.remark || ''),
+    date: String(row.date),
+    createdAt: Number(row.createdAt || Date.now()),
+    updatedAt: row.updatedAt == null ? undefined : Number(row.updatedAt),
+  };
+}
+
+function mapCategory(row: CategoryRow): Category {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    icon: String(row.icon),
+    iconFamily: row.iconFamily,
+    type: row.type,
+    color: String(row.color),
+    sortOrder: Number(row.sortOrder || 0),
+    isCustom: Boolean(row.isCustom),
+  };
+}
+
+function mapTemplate(row: TemplateRow): TransactionTemplate {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    amount: fromCents(amountCentsFromRow(row)),
+    type: row.type,
+    categoryId: String(row.categoryId),
+    categoryName: String(row.categoryName),
+    categoryIcon: String(row.categoryIcon),
+    categoryColor: String(row.categoryColor),
+    remark: String(row.remark || ''),
+    createdAt: Number(row.createdAt || Date.now()),
+    updatedAt: row.updatedAt == null ? undefined : Number(row.updatedAt),
+  };
+}
+
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 
 export function formatDayDisplay(dateStr: string): { displayDate: string; dayOfWeek: string } {
-  // dateStr: YYYY-MM-DD
   const parts = dateStr.split('-');
   const year = parseInt(parts[0], 10);
   const month = parseInt(parts[1], 10);
   const day = parseInt(parts[2], 10);
-
-  const d = new Date(year, month - 1, day);
-  const dayOfWeek = WEEKDAYS[d.getDay()] || '';
-  const displayDate = `${month.toString().padStart(2, '0')}月${day.toString().padStart(2, '0')}日`;
-
-  return { displayDate, dayOfWeek };
+  const date = new Date(year, month - 1, day);
+  return {
+    displayDate: month.toString().padStart(2, '0') + '月' + day.toString().padStart(2, '0') + '日',
+    dayOfWeek: WEEKDAYS[date.getDay()] || '',
+  };
 }
 
 export function getCategories(type?: TransactionType): Category[] {
   const db = getDatabase();
-  let query = 'SELECT * FROM categories ORDER BY sortOrder ASC';
-  if (type) {
-    query = `SELECT * FROM categories WHERE type = '${type}' ORDER BY sortOrder ASC`;
-  }
-  return db.getAllSync<Category>(query);
+  const rows = type
+    ? db.getAllSync<CategoryRow>('SELECT * FROM categories WHERE type = ? ORDER BY sortOrder ASC, name ASC;', [type])
+    : db.getAllSync<CategoryRow>('SELECT * FROM categories ORDER BY sortOrder ASC, name ASC;');
+  return rows.map(mapCategory);
+}
+
+export function addCategory(
+  data: Omit<Category, 'id' | 'isCustom'> & { isCustom?: boolean }
+): Category {
+  const db = getDatabase();
+  const id = 'custom_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  db.runSync(
+    'INSERT INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom) VALUES (?, ?, ?, ?, ?, ?, ?, 1);',
+    [id, data.name.trim(), data.icon, data.iconFamily, data.type, data.color, data.sortOrder || 100]
+  );
+  return { ...data, id, isCustom: true };
+}
+
+export function deleteCategory(id: string): void {
+  getDatabase().runSync('DELETE FROM categories WHERE id = ? AND isCustom = 1;', [id]);
 }
 
 export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Transaction {
   const db = getDatabase();
-  const id = Date.now().toString() + '_' + Math.random().toString(36).substr(2, 6);
-  const createdAt = Date.now();
-
+  const id = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const now = Date.now();
+  const cents = toCents(data.amount);
   db.runSync(
-    `INSERT INTO transactions (id, amount, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    'INSERT INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
     [
       id,
-      data.amount,
+      fromCents(cents),
+      cents,
       data.type,
       data.categoryId,
       data.categoryName,
@@ -232,25 +238,21 @@ export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Tra
       data.categoryColor,
       data.remark || '',
       data.date,
-      createdAt,
+      now,
+      now,
     ]
   );
-
-  return {
-    ...data,
-    id,
-    createdAt,
-  };
+  return { ...data, amount: fromCents(cents), id, createdAt: now, updatedAt: now };
 }
 
 export function updateTransaction(tx: Transaction): void {
   const db = getDatabase();
+  const cents = toCents(tx.amount);
   db.runSync(
-    `UPDATE transactions
-     SET amount = ?, type = ?, categoryId = ?, categoryName = ?, categoryIcon = ?, categoryColor = ?, remark = ?, date = ?
-     WHERE id = ?;`,
+    'UPDATE transactions SET amount = ?, amountCents = ?, type = ?, categoryId = ?, categoryName = ?, categoryIcon = ?, categoryColor = ?, remark = ?, date = ?, updatedAt = ? WHERE id = ?;',
     [
-      tx.amount,
+      fromCents(cents),
+      cents,
       tx.type,
       tx.categoryId,
       tx.categoryName,
@@ -258,113 +260,122 @@ export function updateTransaction(tx: Transaction): void {
       tx.categoryColor,
       tx.remark || '',
       tx.date,
+      Date.now(),
       tx.id,
     ]
   );
 }
 
+export function getTransaction(id: string): Transaction | null {
+  const row = getDatabase().getFirstSync<TransactionRow>('SELECT * FROM transactions WHERE id = ?;', [id]);
+  return row ? mapTransaction(row) : null;
+}
+
 export function deleteTransaction(id: string): void {
-  const db = getDatabase();
-  db.runSync('DELETE FROM transactions WHERE id = ?;', [id]);
+  getDatabase().runSync('DELETE FROM transactions WHERE id = ?;', [id]);
+}
+
+export function restoreTransaction(tx: Transaction): void {
+  const cents = toCents(tx.amount);
+  getDatabase().runSync(
+    'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+    [
+      tx.id,
+      fromCents(cents),
+      cents,
+      tx.type,
+      tx.categoryId,
+      tx.categoryName,
+      tx.categoryIcon,
+      tx.categoryColor,
+      tx.remark || '',
+      tx.date,
+      tx.createdAt,
+      tx.updatedAt || Date.now(),
+    ]
+  );
+}
+
+function sumCents(type: TransactionType, dateClause: string, params: any[]): number {
+  const row = getDatabase().getFirstSync<{ total: number | null }>(
+    'SELECT SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS total FROM transactions WHERE type = ? AND ' + dateClause + ';',
+    [type, ...params]
+  );
+  return Number(row?.total || 0);
 }
 
 export function getMonthlySummary(year: number, month: number): MonthlySummary {
-  const db = getDatabase();
-  const monthPrefix = `${year}-${month.toString().padStart(2, '0')}%`;
-
-  const expenseRow = db.getFirstSync<{ total: number | null }>(
-    `SELECT SUM(amount) as total FROM transactions WHERE type = 'expense' AND date LIKE ?;`,
-    [monthPrefix]
-  );
-
-  const incomeRow = db.getFirstSync<{ total: number | null }>(
-    `SELECT SUM(amount) as total FROM transactions WHERE type = 'income' AND date LIKE ?;`,
-    [monthPrefix]
-  );
-
-  const totalExpense = expenseRow?.total || 0;
-  const totalIncome = incomeRow?.total || 0;
-
+  const prefix = year + '-' + month.toString().padStart(2, '0') + '%';
+  const expense = sumCents('expense', 'date LIKE ?', [prefix]);
+  const income = sumCents('income', 'date LIKE ?', [prefix]);
   return {
     year,
     month,
-    totalExpense: Math.round(totalExpense * 100) / 100,
-    totalIncome: Math.round(totalIncome * 100) / 100,
-    balance: Math.round((totalIncome - totalExpense) * 100) / 100,
+    totalExpense: fromCents(expense),
+    totalIncome: fromCents(income),
+    balance: fromCents(income - expense),
   };
 }
 
 export function getGroupedTransactions(year: number, month: number): DayGroup[] {
-  const db = getDatabase();
-  const monthPrefix = `${year}-${month.toString().padStart(2, '0')}%`;
-
-  const list = db.getAllSync<Transaction>(
-    `SELECT * FROM transactions WHERE date LIKE ? ORDER BY date DESC, createdAt DESC;`,
-    [monthPrefix]
+  const prefix = year + '-' + month.toString().padStart(2, '0') + '%';
+  const rows = getDatabase().getAllSync<TransactionRow>(
+    'SELECT * FROM transactions WHERE date LIKE ? ORDER BY date DESC, createdAt DESC;',
+    [prefix]
   );
-
-  const groupMap = new Map<string, DayGroup>();
-
-  for (const item of list) {
-    if (!groupMap.has(item.date)) {
-      const { displayDate, dayOfWeek } = formatDayDisplay(item.date);
-      groupMap.set(item.date, {
-        date: item.date,
-        displayDate,
-        dayOfWeek,
+  const groups = new Map<string, DayGroup>();
+  for (const row of rows) {
+    const tx = mapTransaction(row);
+    if (!groups.has(tx.date)) {
+      const labels = formatDayDisplay(tx.date);
+      groups.set(tx.date, {
+        date: tx.date,
+        displayDate: labels.displayDate,
+        dayOfWeek: labels.dayOfWeek,
         totalExpense: 0,
         totalIncome: 0,
         transactions: [],
       });
     }
-
-    const group = groupMap.get(item.date)!;
-    group.transactions.push(item);
-    if (item.type === 'expense') {
-      group.totalExpense = Math.round((group.totalExpense + item.amount) * 100) / 100;
+    const group = groups.get(tx.date)!;
+    group.transactions.push(tx);
+    if (tx.type === 'expense') {
+      group.totalExpense = fromCents(toCents(group.totalExpense) + toCents(tx.amount));
     } else {
-      group.totalIncome = Math.round((group.totalIncome + item.amount) * 100) / 100;
+      group.totalIncome = fromCents(toCents(group.totalIncome) + toCents(tx.amount));
     }
   }
-
-  return Array.from(groupMap.values());
+  return Array.from(groups.values());
 }
 
 export function getCategoryStats(
   type: TransactionType,
   period: 'week' | 'month' | 'year',
-  dateRef: string // YYYY-MM-DD
+  dateRef: string
 ): CategoryStat[] {
-  const db = getDatabase();
-  const dateRange = getDateRangeForPeriod(period, dateRef);
-
-  const rows = db.getAllSync<{
+  const range = getDateRangeForPeriod(period, dateRef);
+  const rows = getDatabase().getAllSync<{
     categoryId: string;
     categoryName: string;
     categoryIcon: string;
     categoryColor: string;
-    amount: number;
+    amountCents: number | null;
+    amount: number | null;
     count: number;
   }>(
-    `SELECT categoryId, categoryName, categoryIcon, categoryColor, SUM(amount) as amount, COUNT(*) as count
-     FROM transactions
-     WHERE type = ? AND date >= ? AND date <= ?
-     GROUP BY categoryId
-     ORDER BY amount DESC;`,
-    [type, dateRange.start, dateRange.end]
+    'SELECT categoryId, categoryName, categoryIcon, categoryColor, SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS amountCents, COUNT(*) AS count FROM transactions WHERE type = ? AND date >= ? AND date <= ? GROUP BY categoryId, categoryName, categoryIcon, categoryColor ORDER BY amountCents DESC;',
+    [type, range.start, range.end]
   );
-
-  const total = rows.reduce((acc, cur) => acc + cur.amount, 0);
-
-  return rows.map((r) => ({
-    categoryId: r.categoryId,
-    categoryName: r.categoryName,
-    categoryIcon: r.categoryIcon,
-    categoryColor: r.categoryColor,
+  const total = rows.reduce((sum, row) => sum + Number(row.amountCents || 0), 0);
+  return rows.map((row) => ({
+    categoryId: row.categoryId,
+    categoryName: row.categoryName,
+    categoryIcon: row.categoryIcon,
+    categoryColor: row.categoryColor,
     type,
-    amount: Math.round(r.amount * 100) / 100,
-    percentage: total > 0 ? Math.round((r.amount / total) * 1000) / 10 : 0,
-    count: r.count,
+    amount: fromCents(Number(row.amountCents || 0)),
+    percentage: total > 0 ? Math.round((Number(row.amountCents || 0) / total) * 1000) / 10 : 0,
+    count: Number(row.count || 0),
   }));
 }
 
@@ -373,59 +384,30 @@ export function getTrendData(
   period: 'week' | 'month' | 'year',
   dateRef: string
 ): { points: TrendPoint[]; total: number; avg: number } {
-  const db = getDatabase();
-  const dateRange = getDateRangeForPeriod(period, dateRef);
-
-  const rows = db.getAllSync<{ date: string; amount: number }>(
-    `SELECT date, SUM(amount) as amount
-     FROM transactions
-     WHERE type = ? AND date >= ? AND date <= ?
-     GROUP BY date
-     ORDER BY date ASC;`,
-    [type, dateRange.start, dateRange.end]
+  const range = getDateRangeForPeriod(period, dateRef);
+  const rows = getDatabase().getAllSync<{ date: string; amountCents: number | null }>(
+    'SELECT date, SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS amountCents FROM transactions WHERE type = ? AND date >= ? AND date <= ? GROUP BY date ORDER BY date ASC;',
+    [type, range.start, range.end]
   );
-
-  const rowMap = new Map<string, number>();
-  for (const r of rows) {
-    rowMap.set(r.date, r.amount);
-  }
-
+  const byDate = new Map(rows.map((row) => [row.date, Number(row.amountCents || 0)]));
   const points: TrendPoint[] = [];
-  const start = new Date(dateRange.start);
-  const end = new Date(dateRange.end);
-  let total = 0;
+  let totalCents = 0;
   let count = 0;
-
-  for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-    const y = dt.getFullYear();
-    const m = (dt.getMonth() + 1).toString().padStart(2, '0');
-    const d = dt.getDate().toString().padStart(2, '0');
-    const curDateStr = `${y}-${m}-${d}`;
-
-    const amount = rowMap.get(curDateStr) || 0;
-    total += amount;
+  const start = new Date(range.start);
+  const end = new Date(range.end);
+  const today = new Date();
+  const todayStr = today.getFullYear() + '-' + (today.getMonth() + 1).toString().padStart(2, '0') + '-' + today.getDate().toString().padStart(2, '0');
+  for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    const date = cursor.getFullYear() + '-' + (cursor.getMonth() + 1).toString().padStart(2, '0') + '-' + cursor.getDate().toString().padStart(2, '0');
+    const cents = byDate.get(date) || 0;
+    totalCents += cents;
     count += 1;
-
-    let dateLabel = `${m}-${d}`;
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, '0')}-${today.getDate().toString().padStart(2, '0')}`;
-    if (curDateStr === todayStr) {
-      dateLabel = '今天';
-    }
-
-    points.push({
-      dateLabel,
-      date: curDateStr,
-      amount: Math.round(amount * 100) / 100,
-    });
+    points.push({ date, dateLabel: date === todayStr ? '今天' : date.slice(5), amount: fromCents(cents) });
   }
-
-  const avg = count > 0 ? Math.round((total / count) * 100) / 100 : 0;
-
   return {
     points,
-    total: Math.round(total * 100) / 100,
-    avg,
+    total: fromCents(totalCents),
+    avg: count > 0 ? fromCents(Math.round(totalCents / count)) : 0,
   };
 }
 
@@ -433,130 +415,205 @@ export function getDateRangeForPeriod(
   period: 'week' | 'month' | 'year',
   dateRef: string
 ): { start: string; end: string } {
-  const [y, m, d] = dateRef.split('-').map((v) => parseInt(v, 10));
+  const [y, m, d] = dateRef.split('-').map((value) => parseInt(value, 10));
   const base = new Date(y, m - 1, d);
-
-  const pad = (n: number) => n.toString().padStart(2, '0');
-
+  const pad = (value: number) => value.toString().padStart(2, '0');
   if (period === 'week') {
-    // Current week: Monday to Sunday
     const day = base.getDay();
-    const diffToMonday = day === 0 ? -6 : 1 - day;
     const monday = new Date(base);
-    monday.setDate(base.getDate() + diffToMonday);
-
+    monday.setDate(base.getDate() + (day === 0 ? -6 : 1 - day));
     const sunday = new Date(monday);
     sunday.setDate(monday.getDate() + 6);
-
     return {
-      start: `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`,
-      end: `${sunday.getFullYear()}-${pad(sunday.getMonth() + 1)}-${pad(sunday.getDate())}`,
+      start: monday.getFullYear() + '-' + pad(monday.getMonth() + 1) + '-' + pad(monday.getDate()),
+      end: sunday.getFullYear() + '-' + pad(sunday.getMonth() + 1) + '-' + pad(sunday.getDate()),
     };
   }
-
   if (period === 'month') {
-    const firstDay = new Date(y, m - 1, 1);
-    const lastDay = new Date(y, m, 0);
-
+    const first = new Date(y, m - 1, 1);
+    const last = new Date(y, m, 0);
     return {
-      start: `${firstDay.getFullYear()}-${pad(firstDay.getMonth() + 1)}-${pad(firstDay.getDate())}`,
-      end: `${lastDay.getFullYear()}-${pad(lastDay.getMonth() + 1)}-${pad(lastDay.getDate())}`,
+      start: first.getFullYear() + '-' + pad(first.getMonth() + 1) + '-01',
+      end: last.getFullYear() + '-' + pad(last.getMonth() + 1) + '-' + pad(last.getDate()),
     };
   }
-
-  // year
-  return {
-    start: `${y}-01-01`,
-    end: `${y}-12-31`,
-  };
+  return { start: y + '-01-01', end: y + '-12-31' };
 }
 
 export function getBudget(yearMonth: string): number {
-  const db = getDatabase();
-  const row = db.getFirstSync<{ amount: number }>(
-    'SELECT amount FROM budgets WHERE yearMonth = ?;',
+  const row = getDatabase().getFirstSync<{ amount?: number | null; amountCents?: number | null }>(
+    'SELECT amount, amountCents FROM budgets WHERE yearMonth = ?;',
     [yearMonth]
   );
-  return row?.amount || 3000; // default 3000 if not configured
+  return row ? fromCents(amountCentsFromRow(row)) : 0;
 }
 
 export function setBudget(yearMonth: string, amount: number): void {
+  const cents = Math.max(0, toCents(amount));
   const db = getDatabase();
+  if (cents === 0) {
+    db.runSync('DELETE FROM budgets WHERE yearMonth = ?;', [yearMonth]);
+    return;
+  }
   db.runSync(
-    'INSERT OR REPLACE INTO budgets (yearMonth, amount) VALUES (?, ?);',
-    [yearMonth, amount]
+    'INSERT OR REPLACE INTO budgets (yearMonth, amount, amountCents) VALUES (?, ?, ?);',
+    [yearMonth, fromCents(cents), cents]
   );
 }
 
-// Backup & Export helpers
+export function getTemplates(type?: TransactionType): TransactionTemplate[] {
+  const rows = type
+    ? getDatabase().getAllSync<TemplateRow>('SELECT * FROM templates WHERE type = ? ORDER BY updatedAt DESC, createdAt DESC;', [type])
+    : getDatabase().getAllSync<TemplateRow>('SELECT * FROM templates ORDER BY updatedAt DESC, createdAt DESC;');
+  return rows.map(mapTemplate);
+}
+
+export function addTemplate(
+  data: Omit<TransactionTemplate, 'id' | 'createdAt'>
+): TransactionTemplate {
+  const db = getDatabase();
+  const id = 'template_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  const now = Date.now();
+  const cents = toCents(data.amount);
+  db.runSync(
+    'INSERT INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+    [id, data.name.trim(), fromCents(cents), cents, data.type, data.categoryId, data.categoryName, data.categoryIcon, data.categoryColor, data.remark || '', now, now]
+  );
+  return { ...data, id, amount: fromCents(cents), createdAt: now, updatedAt: now };
+}
+
+export function deleteTemplate(id: string): void {
+  getDatabase().runSync('DELETE FROM templates WHERE id = ?;', [id]);
+}
+
+export function getSetting(key: string, fallback = ''): string {
+  return getDatabase().getFirstSync<{ value: string }>('SELECT value FROM settings WHERE key = ?;', [key])?.value ?? fallback;
+}
+
+export function setSetting(key: string, value: string): void {
+  getDatabase().runSync(
+    'INSERT OR REPLACE INTO settings (key, value, updatedAt) VALUES (?, ?, ?);',
+    [key, value, Date.now()]
+  );
+}
+
+export function getAppSettings(): AppSetting[] {
+  return getDatabase().getAllSync<AppSetting>('SELECT key, value, updatedAt FROM settings ORDER BY key ASC;');
+}
+
 export function exportToJSON(): string {
   const db = getDatabase();
-  const transactions = db.getAllSync<Transaction>('SELECT * FROM transactions;');
-  const categories = db.getAllSync<Category>('SELECT * FROM categories;');
-  const budgets = db.getAllSync<{ yearMonth: string; amount: number }>('SELECT * FROM budgets;');
-
-  const backupData = {
-    version: '1.0',
-    exportDate: new Date().toISOString(),
-    transactions,
-    categories,
-    budgets,
-  };
-
-  return JSON.stringify(backupData, null, 2);
+  const transactions = db.getAllSync<TransactionRow>('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;').map(mapTransaction);
+  const categories = getCategories();
+  const templates = getTemplates();
+  const budgets = db.getAllSync<{ yearMonth: string; amount?: number; amountCents?: number }>('SELECT * FROM budgets ORDER BY yearMonth ASC;').map((row) => ({
+    yearMonth: row.yearMonth,
+    amount: fromCents(amountCentsFromRow(row)),
+  }));
+  return JSON.stringify(
+    { version: '3.0', exportDate: new Date().toISOString(), transactions, categories, templates, budgets },
+    null,
+    2
+  );
 }
 
 export function exportToCSV(): string {
-  const db = getDatabase();
-  const transactions = db.getAllSync<Transaction>(
-    'SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;'
-  );
-
+  const rows = getDatabase().getAllSync<TransactionRow>('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;').map(mapTransaction);
   const header = 'ID,类型,分类,金额,日期,备注,创建时间\n';
-  const rows = transactions.map((t) => {
-    const typeLabel = t.type === 'expense' ? '支出' : '收入';
-    const cleanRemark = (t.remark || '').replace(/"/g, '""');
-    return `"${t.id}","${typeLabel}","${t.categoryName}",${t.amount},"${t.date}","${cleanRemark}",${t.createdAt}`;
-  });
+  const body = rows
+    .map((tx) => {
+      const remark = (tx.remark || '').replace(/"/g, '""');
+      return '"' + tx.id + '","' + (tx.type === 'expense' ? '支出' : '收入') + '","' + tx.categoryName + '",' + tx.amount.toFixed(2) + ',"' + tx.date + '","' + remark + '",' + tx.createdAt;
+    })
+    .join('\n');
+  return '\uFEFF' + header + body;
+}
 
-  // Add BOM for Excel UTF-8 compatibility
-  return '\uFEFF' + header + rows.join('\n');
+function validTransaction(value: any): boolean {
+  return Boolean(
+    value &&
+      typeof value.id === 'string' &&
+      (value.type === 'expense' || value.type === 'income') &&
+      typeof value.categoryId === 'string' &&
+      typeof value.date === 'string' &&
+      parseImportedCents(value.amount, value.amountCents) !== null
+  );
+}
+
+function validTemplate(value: any): boolean {
+  return Boolean(
+    value &&
+      typeof value.id === 'string' &&
+      typeof value.name === 'string' &&
+      (value.type === 'expense' || value.type === 'income') &&
+      typeof value.categoryId === 'string' &&
+      parseImportedCents(value.amount, value.amountCents) !== null
+  );
+}
+
+export function previewImportJSON(jsonString: string): ImportPreview {
+  try {
+    const data = JSON.parse(jsonString);
+    const transactions = Array.isArray(data.transactions) ? data.transactions : [];
+    const categories = Array.isArray(data.categories) ? data.categories : [];
+    const templates = Array.isArray(data.templates) ? data.templates : [];
+    const budgets = Array.isArray(data.budgets) ? data.budgets : [];
+    return {
+      transactions: transactions.filter(validTransaction).length,
+      categories: categories.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').length,
+      templates: templates.filter(validTemplate).length,
+      budgets: budgets.filter((item: any) => item && typeof item.yearMonth === 'string' && parseImportedCents(item.amount, item.amountCents) !== null).length,
+      skipped: transactions.filter((item: any) => !validTransaction(item)).length + templates.filter((item: any) => !validTemplate(item)).length,
+    };
+  } catch {
+    return { transactions: 0, categories: 0, templates: 0, budgets: 0, skipped: 0 };
+  }
 }
 
 export function importFromJSON(jsonString: string): boolean {
   try {
     const data = JSON.parse(jsonString);
-    if (!data.transactions || !Array.isArray(data.transactions)) {
-      return false;
-    }
-
     const db = getDatabase();
-    for (const t of data.transactions) {
+    const transactions = Array.isArray(data.transactions) ? data.transactions : [];
+    const categories = Array.isArray(data.categories) ? data.categories : [];
+    const templates = Array.isArray(data.templates) ? data.templates : [];
+    const budgets = Array.isArray(data.budgets) ? data.budgets : [];
+    for (const item of categories) {
+      if (!item || typeof item.id !== 'string' || typeof item.name !== 'string') continue;
       db.runSync(
-        `INSERT OR REPLACE INTO transactions (id, amount, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-        [
-          t.id,
-          t.amount,
-          t.type,
-          t.categoryId,
-          t.categoryName,
-          t.categoryIcon,
-          t.categoryColor,
-          t.remark || '',
-          t.date,
-          t.createdAt || Date.now(),
-        ]
+        'INSERT OR REPLACE INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
+        [item.id, item.name, item.icon || 'ellipsis-horizontal-outline', item.iconFamily || 'Ionicons', item.type === 'income' ? 'income' : 'expense', item.color || '#78909C', Number(item.sortOrder || 100), item.isCustom ? 1 : 0]
       );
     }
+    for (const item of transactions) {
+      if (!validTransaction(item)) continue;
+      const cents = parseImportedCents(item.amount, item.amountCents)!;
+      db.runSync(
+        'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+        [item.id, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', item.date, Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
+      );
+    }
+    for (const item of templates) {
+      if (!validTemplate(item)) continue;
+      const cents = parseImportedCents(item.amount, item.amountCents)!;
+      db.runSync(
+        'INSERT OR REPLACE INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+        [item.id, item.name, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
+      );
+    }
+    for (const item of budgets) {
+      if (!item || typeof item.yearMonth !== 'string') continue;
+      const cents = parseImportedCents(item.amount, item.amountCents);
+      if (cents === null || cents <= 0) continue;
+      db.runSync('INSERT OR REPLACE INTO budgets (yearMonth, amount, amountCents) VALUES (?, ?, ?);', [item.yearMonth, fromCents(cents), cents]);
+    }
     return true;
-  } catch (e) {
-    console.error('Import failed:', e);
+  } catch (error) {
+    console.error('Import failed:', error);
     return false;
   }
 }
 
 export function clearAllData(): void {
-  const db = getDatabase();
-  db.runSync('DELETE FROM transactions;');
+  getDatabase().execSync('DELETE FROM transactions; DELETE FROM budgets; DELETE FROM templates;');
 }

@@ -1,0 +1,236 @@
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors } from '../constants/theme';
+import { useBookkeeping } from '../context/BookkeepingContext';
+import { getMonthlySummary } from '../database/db';
+import { BudgetModal } from '../components/home/BudgetModal';
+import { MonthPickerModal } from '../components/home/MonthPickerModal';
+
+interface BooksScreenProps {
+  onOpenDetails: () => void;
+}
+
+export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
+  const {
+    currentYear,
+    currentMonth,
+    monthlySummary,
+    budget,
+    dataVersion,
+    setCurrentYearMonth,
+    triggerHaptic,
+  } = useBookkeeping();
+  const [monthPickerVisible, setMonthPickerVisible] = useState(false);
+  const [budgetVisible, setBudgetVisible] = useState(false);
+
+  const monthlyBooks = useMemo(() => {
+    // Re-read saved summaries after adding, editing, deleting, or importing data.
+    void dataVersion;
+    return Array.from({ length: 6 }, (_, offset) => {
+      const date = new Date(currentYear, currentMonth - 1 - offset, 1);
+      return getMonthlySummary(date.getFullYear(), date.getMonth() + 1);
+    });
+  }, [currentYear, currentMonth, dataVersion]);
+
+  const budgetDifference = budget - monthlySummary.totalExpense;
+  const budgetProgress = budget > 0
+    ? Math.min(monthlySummary.totalExpense / budget, 1)
+    : 0;
+
+  const openMonthDetails = (year: number, month: number) => {
+    setCurrentYearMonth(year, month);
+    onOpenDetails();
+  };
+
+  return (
+    <View style={styles.container}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.header}>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.title}>我的账本</Text>
+            <Text style={styles.subtitle}>每个月，都有一份生活记录</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.monthButton}
+            onPress={() => {
+              triggerHaptic('selection');
+              setMonthPickerVisible(true);
+            }}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="选择账本月份"
+          >
+            <Ionicons name="calendar-outline" size={19} color={Colors.textDark} />
+            <Text style={styles.monthButtonLabel}>选月份</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.overviewCard}>
+          <View style={styles.cardHeading}>
+            <View style={styles.bookIcon}>
+              <Ionicons name="wallet-outline" size={23} color={Colors.textDark} />
+            </View>
+            <View style={styles.bookHeading}>
+              <Text style={styles.bookTitle}>{currentYear}年{currentMonth}月账本</Text>
+              <Text style={styles.caption}>月度收支概览</Text>
+            </View>
+            <View style={styles.monthBadge}>
+              <Text style={styles.monthBadgeText}>月账本</Text>
+            </View>
+          </View>
+          <Text style={styles.balanceLabel}>本月结余</Text>
+          <Text
+            style={[styles.balance, monthlySummary.balance < 0 && styles.negative]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            ¥ {monthlySummary.balance.toFixed(2)}
+          </Text>
+          <View style={styles.totalsRow}>
+            <View style={styles.totalColumn}>
+              <Text style={styles.caption}>收入</Text>
+              <Text style={[styles.total, styles.income]} numberOfLines={1} adjustsFontSizeToFit>
+                ¥ {monthlySummary.totalIncome.toFixed(2)}
+              </Text>
+            </View>
+            <View style={styles.totalDivider} />
+            <View style={styles.totalColumn}>
+              <Text style={styles.caption}>支出</Text>
+              <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
+                ¥ {monthlySummary.totalExpense.toFixed(2)}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={styles.budgetCard}
+          activeOpacity={0.8}
+          onPress={() => setBudgetVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="设置账本月度预算"
+        >
+          <View style={styles.budgetHeading}>
+            <Text style={styles.sectionTitle}>月度预算</Text>
+            <View style={styles.budgetAction}>
+              <Text style={styles.caption}>
+                {budget > 0 ? `预算 ¥${budget.toFixed(2)}` : '去设置'}
+              </Text>
+              <Ionicons name="chevron-forward" size={14} color={Colors.textSecondary} />
+            </View>
+          </View>
+          <Text style={[styles.budgetStatus, budget > 0 && budgetDifference < 0 && styles.negative]}>
+            {budget > 0
+              ? `${budgetDifference < 0 ? '已超出' : '还可支出'} ¥${Math.abs(budgetDifference).toFixed(2)}`
+              : '给这个月的花费定个小目标'}
+          </Text>
+          <View style={styles.progressTrack}>
+            <View style={[
+              styles.progressFill,
+              {
+                width: `${budgetProgress * 100}%`,
+                backgroundColor: budgetDifference < 0 ? Colors.dangerRed : Colors.primaryYellow,
+              },
+            ]} />
+          </View>
+        </TouchableOpacity>
+
+        <View style={styles.historyHeading}>
+          <Text style={styles.sectionTitle}>月度账本</Text>
+          <Text style={styles.caption}>点击月份查看明细</Text>
+        </View>
+        <View style={styles.historyCard}>
+          {monthlyBooks.map((book, index) => (
+            <TouchableOpacity
+              key={`${book.year}-${book.month}`}
+              style={[styles.historyRow, index > 0 && styles.rowDivider]}
+              activeOpacity={0.7}
+              onPress={() => openMonthDetails(book.year, book.month)}
+              accessibilityRole="button"
+              accessibilityLabel={`查看${book.year}年${book.month}月账本`}
+            >
+              <View style={[styles.monthTile, index === 0 && styles.currentMonthTile]}>
+                <Text style={styles.monthTileText}>{String(book.month).padStart(2, '0')}</Text>
+                <Text style={styles.monthTileUnit}>月</Text>
+              </View>
+              <View style={styles.historyInfo}>
+                <Text style={styles.historyTitle}>{book.year}年{book.month}月</Text>
+                <Text style={styles.historySummary} numberOfLines={1}>
+                  收入 {book.totalIncome.toFixed(2)} · 支出 {book.totalExpense.toFixed(2)}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={Colors.textMuted} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ScrollView>
+
+      <MonthPickerModal visible={monthPickerVisible} onClose={() => setMonthPickerVisible(false)} />
+      <BudgetModal visible={budgetVisible} onClose={() => setBudgetVisible(false)} />
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.primaryYellow },
+  headerRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24,
+  },
+  title: { fontSize: 24, fontWeight: '700', color: Colors.textDark },
+  subtitle: { fontSize: 12, lineHeight: 18, marginTop: 6, color: '#796321' },
+  monthButton: {
+    minHeight: 44, paddingHorizontal: 12, borderRadius: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.4)',
+  },
+  monthButtonLabel: { fontSize: 12, fontWeight: '600', color: Colors.textDark },
+  scroll: { flex: 1 },
+  content: { padding: 16, paddingBottom: 32, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  overviewCard: { backgroundColor: Colors.cardBackground, borderRadius: 20, padding: 20 },
+  cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bookIcon: {
+    width: 44, height: 44, borderRadius: 14, backgroundColor: Colors.primaryYellowLight,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  bookHeading: { flex: 1 },
+  bookTitle: { fontSize: 16, fontWeight: '700', color: Colors.textDark, marginBottom: 4 },
+  caption: { fontSize: 12, lineHeight: 18, color: Colors.textSecondary },
+  monthBadge: { backgroundColor: Colors.background, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  monthBadgeText: { fontSize: 10, color: Colors.textSecondary },
+  balanceLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 24 },
+  balance: { fontSize: 32, lineHeight: 42, fontWeight: '700', color: Colors.textDark, marginTop: 4 },
+  negative: { color: Colors.dangerRed },
+  totalsRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 18, marginTop: 18, borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  totalColumn: { flex: 1 },
+  total: { fontSize: 18, fontWeight: '600', color: Colors.textDark, marginTop: 4 },
+  income: { color: Colors.incomeGreen },
+  totalDivider: { width: 1, height: 34, backgroundColor: Colors.borderLight, marginRight: 20 },
+  budgetCard: { backgroundColor: Colors.cardBackground, borderRadius: 16, padding: 18 },
+  budgetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  budgetAction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: Colors.textDark },
+  budgetStatus: { fontSize: 13, color: Colors.textRegular, marginTop: 12 },
+  progressTrack: { height: 5, borderRadius: 3, backgroundColor: Colors.background, overflow: 'hidden', marginTop: 12 },
+  progressFill: { height: '100%', borderRadius: 3 },
+  historyHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingHorizontal: 2 },
+  historyCard: { backgroundColor: Colors.cardBackground, borderRadius: 16, paddingHorizontal: 16 },
+  historyRow: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  rowDivider: { borderTopWidth: 1, borderTopColor: Colors.borderLight },
+  monthTile: { width: 42, height: 48, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  currentMonthTile: { backgroundColor: Colors.primaryYellowLight },
+  monthTileText: { fontSize: 18, fontWeight: '600', color: Colors.textDark },
+  monthTileUnit: { fontSize: 10, color: Colors.textSecondary, marginTop: 1 },
+  historyInfo: { flex: 1, minWidth: 0 },
+  historyTitle: { fontSize: 14, fontWeight: '600', color: Colors.textDark },
+  historySummary: { fontSize: 11, lineHeight: 16, color: Colors.textSecondary, marginTop: 5 },
+});

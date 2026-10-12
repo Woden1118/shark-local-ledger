@@ -6,7 +6,7 @@ import {
   Modal,
   TouchableOpacity,
   SafeAreaView,
-  Platform,
+  ScrollView,
 } from 'react-native';
 import { Category, TransactionType } from '../../types';
 import { Colors } from '../../constants/theme';
@@ -22,41 +22,49 @@ export const AddTransactionModal: React.FC = () => {
     editTransaction,
     editingTransaction,
     categories,
+    templates,
     triggerHaptic,
   } = useBookkeeping();
 
   const [activeType, setActiveType] = useState<TransactionType>('expense');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
 
   // Sync state when opening for edit or new
   useEffect(() => {
-    if (editingTransaction) {
-      setActiveType(editingTransaction.type);
-      const found = categories.find((c) => c.id === editingTransaction.categoryId);
-      if (found) {
-        setSelectedCategory(found);
+    const timeout = setTimeout(() => {
+      if (editingTransaction) {
+        setActiveType(editingTransaction.type);
+        const found = categories.find((c) => c.id === editingTransaction.categoryId);
+        if (found) {
+          setSelectedCategory(found);
+        } else {
+          setSelectedCategory({
+            id: editingTransaction.categoryId,
+            name: editingTransaction.categoryName,
+            icon: editingTransaction.categoryIcon,
+            iconFamily: 'Ionicons',
+            type: editingTransaction.type,
+            color: editingTransaction.categoryColor,
+            sortOrder: 0,
+          });
+        }
       } else {
-        setSelectedCategory({
-          id: editingTransaction.categoryId,
-          name: editingTransaction.categoryName,
-          icon: editingTransaction.categoryIcon,
-          iconFamily: 'Ionicons',
-          type: editingTransaction.type,
-          color: editingTransaction.categoryColor,
-          sortOrder: 0,
-        });
+        setActiveType('expense');
+        const firstExp = categories.find((c) => c.type === 'expense');
+        setSelectedCategory(firstExp || null);
       }
-    } else {
-      setActiveType('expense');
-      const firstExp = categories.find((c) => c.type === 'expense');
-      setSelectedCategory(firstExp || null);
-    }
+      setSelectedTemplateId(null);
+    }, 0);
+
+    return () => clearTimeout(timeout);
   }, [editingTransaction, isAddModalVisible, categories]);
 
   // When switching type (expense/income), update default category
   const handleTypeChange = (type: TransactionType) => {
     triggerHaptic('selection');
     setActiveType(type);
+    setSelectedTemplateId(null);
     const firstMatching = categories.find((c) => c.type === type);
     setSelectedCategory(firstMatching || null);
   };
@@ -93,6 +101,23 @@ export const AddTransactionModal: React.FC = () => {
   };
 
   const currentCategories = categories.filter((c) => c.type === activeType);
+  const currentTemplates = templates.filter((t) => t.type === activeType);
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
+
+  const handleTemplateSelect = (template: (typeof templates)[number]) => {
+    triggerHaptic('selection');
+    setActiveType(template.type);
+    setSelectedTemplateId(template.id);
+    setSelectedCategory({
+      id: template.categoryId,
+      name: template.categoryName,
+      icon: template.categoryIcon,
+      iconFamily: 'Ionicons',
+      type: template.type,
+      color: template.categoryColor,
+      sortOrder: 0,
+    });
+  };
 
   return (
     <Modal
@@ -112,6 +137,10 @@ export const AddTransactionModal: React.FC = () => {
                 activeType === 'expense' && styles.segmentTabActive,
               ]}
               onPress={() => handleTypeChange('expense')}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeType === 'expense' }}
+              accessibilityLabel="支出"
+              activeOpacity={0.75}
             >
               <Text
                 style={[
@@ -130,6 +159,10 @@ export const AddTransactionModal: React.FC = () => {
                 activeType === 'income' && styles.segmentTabActive,
               ]}
               onPress={() => handleTypeChange('income')}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeType === 'income' }}
+              accessibilityLabel="收入"
+              activeOpacity={0.75}
             >
               <Text
                 style={[
@@ -144,10 +177,36 @@ export const AddTransactionModal: React.FC = () => {
           </View>
 
           {/* Cancel button */}
-          <TouchableOpacity style={styles.cancelBtn} onPress={closeAddModal}>
+          <TouchableOpacity
+            style={styles.cancelBtn}
+            onPress={closeAddModal}
+            accessibilityRole="button"
+            accessibilityLabel="取消记账"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
             <Text style={styles.cancelText}>取消</Text>
           </TouchableOpacity>
         </View>
+
+        {currentTemplates.length > 0 ? (
+          <View style={styles.templatesSection}>
+            <Text style={styles.templatesTitle}>常用</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templatesRow}>
+              {currentTemplates.map((template) => (
+                <TouchableOpacity
+                  key={template.id}
+                  style={[styles.templateChip, selectedTemplateId === template.id && styles.templateChipActive]}
+                  onPress={() => handleTemplateSelect(template)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`使用常用模板 ${template.name}`}
+                >
+                  <Text style={styles.templateChipName} numberOfLines={1}>{template.name}</Text>
+                  <Text style={styles.templateChipAmount}>¥{template.amount.toFixed(2)}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
 
         {/* Categories Grid */}
         <CategoryGrid
@@ -158,8 +217,9 @@ export const AddTransactionModal: React.FC = () => {
 
         {/* Custom Shark Keypad */}
         <SharkKeypad
-          initialAmount={editingTransaction?.amount}
-          initialRemark={editingTransaction?.remark || ''}
+          key={editingTransaction ? `edit-${editingTransaction.id}` : `new-${selectedTemplateId || 'blank'}`}
+          initialAmount={selectedTemplate?.amount || editingTransaction?.amount}
+          initialRemark={selectedTemplate?.remark || editingTransaction?.remark || ''}
           initialDate={editingTransaction?.date}
           onSave={handleSave}
         />
@@ -178,8 +238,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     position: 'relative',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.primaryYellowDark,
   },
   segmentContainer: {
     flexDirection: 'row',
@@ -219,5 +282,46 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: Colors.textDark,
+  },
+  templatesSection: {
+    backgroundColor: '#FFFDF2',
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#F1E8B8',
+  },
+  templatesTitle: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '700',
+    paddingHorizontal: 16,
+    marginBottom: 6,
+  },
+  templatesRow: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  templateChip: {
+    minWidth: 92,
+    maxWidth: 140,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#F0E4A6',
+  },
+  templateChipActive: {
+    backgroundColor: Colors.primaryYellow,
+    borderColor: Colors.primaryYellowDark,
+  },
+  templateChipName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textDark,
+  },
+  templateChipAmount: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
 });

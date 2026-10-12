@@ -37,6 +37,8 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({
             style={styles.logoRow}
             activeOpacity={0.8}
             onPress={() => triggerHaptic('selection')}
+            accessibilityRole="button"
+            accessibilityLabel="鲨鱼记账"
           >
             <View style={styles.sharkAvatar}>
               <Ionicons name="fish-outline" size={18} color={Colors.textDark} />
@@ -48,6 +50,9 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({
             style={styles.exportBtn}
             onPress={onOpenExportModal}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="打开设置与导出"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Ionicons name="cloud-upload-outline" size={20} color={Colors.textDark} />
           </TouchableOpacity>
@@ -60,6 +65,8 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({
             style={styles.monthSelector}
             onPress={onOpenMonthPicker}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`选择账单月份 ${currentYear}年${currentMonth}月`}
           >
             <Text style={styles.yearText}>{currentYear}年</Text>
             <View style={styles.monthDropdownRow}>
@@ -97,6 +104,8 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({
             style={styles.budgetCard}
             onPress={onOpenBudgetModal}
             activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={budget > 0 ? `月度预算，剩余 ${remainingBudget.toFixed(2)} 元` : '设置本月预算'}
           >
             <View style={styles.budgetTopRow}>
               <View style={styles.budgetLabelGroup}>
@@ -104,7 +113,7 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({
                 <Text style={styles.budgetTitle}>月度预算</Text>
               </View>
               <Text style={styles.budgetRemainingText}>
-                剩余 ¥{remainingBudget.toFixed(2)}
+                {budget > 0 ? `剩余 ¥${remainingBudget.toFixed(2)}` : '点击设置预算'}
               </Text>
             </View>
             <View style={styles.progressBarTrack}>

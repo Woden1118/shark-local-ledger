@@ -35,8 +35,15 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.grid}>
-        {categories.map((cat) => {
+      {categories.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="folder-open-outline" size={28} color={Colors.textMuted} />
+          <Text style={styles.emptyTitle}>暂无可用分类</Text>
+          <Text style={styles.emptySubtitle}>请先在设置中添加分类</Text>
+        </View>
+      ) : (
+        <View style={styles.grid}>
+          {categories.map((cat) => {
           const isSelected = cat.id === selectedCategoryId;
           return (
             <TouchableOpacity
@@ -44,6 +51,9 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
               style={styles.itemWrapper}
               activeOpacity={0.7}
               onPress={() => handlePress(cat)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`分类 ${cat.name}`}
             >
               <View
                 style={[
@@ -67,8 +77,9 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
               </Text>
             </TouchableOpacity>
           );
-        })}
-      </View>
+          })}
+        </View>
+      )}
     </ScrollView>
   );
 };
@@ -79,8 +90,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   contentContainer: {
-    paddingVertical: 12,
+    paddingVertical: 16,
     paddingHorizontal: 12,
+    flexGrow: 1,
   },
   grid: {
     flexDirection: 'row',
@@ -117,5 +129,23 @@ const styles = StyleSheet.create({
   nameLabelActive: {
     color: Colors.textDark,
     fontWeight: '700',
+  },
+  emptyState: {
+    flex: 1,
+    minHeight: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  emptyTitle: {
+    marginTop: 10,
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.textRegular,
+  },
+  emptySubtitle: {
+    marginTop: 4,
+    fontSize: 12,
+    color: Colors.textMuted,
   },
 });
