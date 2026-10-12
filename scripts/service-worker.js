@@ -8,6 +8,11 @@ const ASSET_PATHS = new Set(ASSETS);
 async function isValidResource(cache, url) {
   const response = await cache.match(url);
   if (!response || !response.ok) return false;
+  // Never mark the hosting sign-in page as an offline application shell.
+  if (url === '/index.html') {
+    const html = await response.clone().text();
+    if (!html.includes('<!-- shark-pwa -->') || !html.includes('/manifest.webmanifest')) return false;
+  }
   // SPA hosts can return index.html with status 200 for an absent font/image.
   if (url !== '/index.html' && response.headers.get('Content-Type')?.includes('text/html')) return false;
   if (url.endsWith('.ttf')) {
@@ -60,10 +65,24 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' && APP_ROUTES.has(route)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      return await cache.match('/index.html') || fetch(request);
+      if (!await isValidResource(cache, '/index.html')) return fetch(request);
+      const response = await cache.match('/index.html');
+      // Cache API retains the URL list of followed hosting redirects. Safari
+      // rejects that response for manual-redirect navigation requests. Rebuild
+      // the verified app shell without its network redirect history.
+      const headers = new Headers(response.headers);
+      headers.delete('Content-Encoding');
+      headers.delete('Content-Length');
+      return new Response(await response.arrayBuffer(), {
+        status: response.status, statusText: response.statusText, headers,
+      });
     })());
     return;
   }
+
+  // Sign-in, callback and recovery documents belong to the network. They must
+  // never be answered by asset caching, even if present in the asset manifest.
+  if (request.mode === 'navigate') return;
 
   if (ASSET_PATHS.has(url.pathname) || url.pathname.startsWith('/_expo/') || url.pathname.startsWith('/assets/')) {
     event.respondWith((async () => {

@@ -7,6 +7,9 @@ const origin = 'https://offline.test';
 const source = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const recoveryHtml = fs.readFileSync(path.join(root, 'repair.html'), 'utf8');
+const recoveryScript = recoveryHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(recoveryScript);
 assert.equal(manifest.display, 'standalone');
 assert.equal(manifest.start_url, '/');
 assert.match(html, /rel="manifest"/);
@@ -45,7 +48,7 @@ function harness({ failInstall = false, htmlFallback = false, stores = new Map()
     },
   };
   vm.runInNewContext(source, {
-    URL, Set, Promise, Uint8Array,
+    URL, Set, Promise, Uint8Array, Response, Headers,
     Request: class extends Request { constructor(url, options) { super(new URL(url, origin), options); } },
     caches,
     fetch: async () => { networkCalls++; if (offline) throw new Error('Network unavailable'); return new Response('NETWORK'); },
@@ -72,6 +75,36 @@ function harness({ failInstall = false, htmlFallback = false, stores = new Map()
 }
 
 async function main() {
+  let repair;
+  let destination;
+  let activationRequests = 0;
+  const listeners = new Set();
+  const recoveryWorker = {
+    state: 'installed',
+    addEventListener: (_, listener) => listeners.add(listener),
+    removeEventListener: (_, listener) => listeners.delete(listener),
+    postMessage: (message) => {
+      assert.equal(message.type, 'SKIP_WAITING');
+      activationRequests++;
+      recoveryWorker.state = 'activated';
+      for (const listener of [...listeners]) listener();
+    },
+  };
+  const button = { addEventListener: (_, listener) => { repair = listener; } };
+  const recoveryStatus = {};
+  vm.runInNewContext(recoveryScript, {
+    setTimeout, clearTimeout,
+    document: { getElementById: (id) => id === 'repair' ? button : recoveryStatus },
+    navigator: { serviceWorker: { register: async (url) => {
+      assert.equal(url, '/sw.js');
+      return { update: async () => {}, waiting: recoveryWorker };
+    } } },
+    window: { location: { replace: (url) => { destination = url; } } },
+  });
+  assert.equal(activationRequests, 0, 'Recovery must wait for the user to request it');
+  await repair();
+  assert.equal(activationRequests, 1, 'Recovery must activate the waiting fix');
+  assert.equal(destination, '/', 'Recovery must return to the same site after activation');
   const test = harness();
   test.stores.set('unrelated-app-cache', new Map());
   test.stores.set('shark-pwa-oldest', new Map());
@@ -89,15 +122,38 @@ async function main() {
     assert.equal(await response.text(), html, `Route must cold-start without a server: ${route}`);
   }
   const currentCache = [...test.stores.entries()].find(([name]) => name.startsWith('shark-pwa-') && !name.endsWith('previous'))[1];
+  const originalShell = currentCache.get('/index.html');
+  function redirectedShell() {
+    const response = originalShell.clone();
+    Object.defineProperty(response, 'redirected', { value: true });
+    response.clone = redirectedShell;
+    return response;
+  }
+  currentCache.set('/index.html', redirectedShell());
+  const safariResponse = await test.dispatch('fetch', { request: {
+    url: origin + '/', method: 'GET', mode: 'navigate', redirect: 'manual',
+  } });
+  assert.equal(safariResponse.redirected, false, 'Cached redirects must be rebuilt for Safari navigation');
+  assert.equal(await safariResponse.text(), html, 'Redirect repair must preserve the application document');
+  currentCache.set('/index.html', new Response('<html>Log in to access</html>'));
+  test.setOffline(false);
+  const loginFallback = await test.dispatch('fetch', { request: {
+    url: origin + '/', method: 'GET', mode: 'navigate', redirect: 'manual',
+  } });
+  assert.equal(await loginFallback.text(), 'NETWORK', 'An auth page must not be served as the app shell');
+  currentCache.set('/index.html', originalShell);
+  test.setOffline();
   for (const asset of currentCache.keys()) {
     const response = await test.dispatch('fetch', { request: { url: origin + asset, method: 'GET', mode: 'cors' } });
     assert(response?.ok, `Asset must work offline: ${asset}`);
   }
-  assert.equal(test.counters().networkCalls, 0, 'Cached cold start must make zero network requests');
+  assert.equal(test.counters().networkCalls, 1, 'Only the rejected auth shell should need a network request');
   for (const request of [
     { url: origin + '/settings', method: 'POST', mode: 'cors' },
     { url: 'https://other.test/api', method: 'GET', mode: 'cors' },
     { url: origin + '/auth/login', method: 'GET', mode: 'navigate' },
+    { url: origin + '/signin-with-chatgpt?return_to=%2F', method: 'GET', mode: 'navigate' },
+    { url: origin + '/repair.html', method: 'GET', mode: 'navigate' },
   ]) assert.equal(await test.dispatch('fetch', { request }), undefined, 'Auth, external and write requests must bypass the worker');
   let status;
   await test.dispatch('message', { data: { type: 'CHECK_OFFLINE' }, ports: [{ postMessage: (message) => { status = message; } }] });
