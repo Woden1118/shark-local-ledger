@@ -1,6 +1,8 @@
 import React from 'react';
 import { ChartsScreen } from '../../screens/ChartsScreen';
+import { useBookkeeping } from '../../context/BookkeepingContext';
 
 export default function ChartsRoute() {
-  return <ChartsScreen />;
+  const { currentYear, currentMonth } = useBookkeeping();
+  return <ChartsScreen key={`${currentYear}-${currentMonth}`} />;
 }

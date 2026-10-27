@@ -55,6 +55,10 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    minHeight: 0,
     backgroundColor: '#F6F7F9',
   },
 });

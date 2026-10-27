@@ -1,14 +1,16 @@
-import React from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Circle, Text as SvgText, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { TrendPoint } from '../../types';
 import { Colors } from '../../constants/theme';
+import { chartLabelIndices } from '../../utils/ledger';
 
 interface TrendLineChartProps {
   points: TrendPoint[];
   total: number;
   avg: number;
   type: 'expense' | 'income';
+  averageLabel?: string;
 }
 
 export const TrendLineChart: React.FC<TrendLineChartProps> = ({
@@ -16,15 +18,16 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
   total,
   avg,
   type,
+  averageLabel = '日均',
 }) => {
-  const screenWidth = Dimensions.get('window').width;
-  const chartWidth = screenWidth - 32;
+  const [chartWidth, setChartWidth] = useState(280);
   const chartHeight = 160;
   const paddingHorizontal = 24;
   const paddingTop = 28;
   const paddingBottom = 28;
 
-  const innerWidth = chartWidth - paddingHorizontal * 2;
+  const innerWidth = Math.max(1, chartWidth - paddingHorizontal * 2);
+  const labelIndices = chartLabelIndices(points.length, chartWidth);
   const innerHeight = chartHeight - paddingTop - paddingBottom;
 
   const maxVal = Math.max(...points.map((p) => p.amount), 10);
@@ -60,14 +63,14 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
             {type === 'expense' ? '总支出' : '总收入'}: {total.toFixed(2)}
           </Text>
           <Text style={styles.summarySubText}>
-            平均值: {avg.toFixed(2)}
+            {averageLabel}: {avg.toFixed(2)}
           </Text>
         </View>
         <Text style={styles.maxIndicatorText}>{maxVal.toFixed(2)}</Text>
       </View>
 
       {/* SVG Canvas */}
-      <View style={styles.svgWrapper}>
+      <View style={styles.svgWrapper} onLayout={event => setChartWidth(Math.max(1, event.nativeEvent.layout.width))}>
         <Svg width={chartWidth} height={chartHeight}>
           <Defs>
             <LinearGradient id="lineGrad" x1="0" y1="0" x2="0" y2="1">
@@ -114,17 +117,17 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
             return (
               <React.Fragment key={i}>
                 {/* Node Circle */}
-                <Circle
+                {(count <= 12 || hasValue) ? <Circle
                   cx={pt.x}
                   cy={pt.y}
                   r={hasValue ? 4 : 3}
                   fill={hasValue ? Colors.primaryYellow : '#FFFFFF'}
                   stroke={hasValue ? Colors.primaryYellowDark : '#CCCCCC'}
                   strokeWidth={hasValue ? 1.5 : 1}
-                />
+                /> : null}
 
                 {/* Date Label on X Axis */}
-                <SvgText
+                {labelIndices.has(i) ? <SvgText
                   x={pt.x}
                   y={chartHeight - 8}
                   fontSize="10"
@@ -132,7 +135,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
                   textAnchor="middle"
                 >
                   {pt.label}
-                </SvgText>
+                </SvgText> : null}
               </React.Fragment>
             );
           })}

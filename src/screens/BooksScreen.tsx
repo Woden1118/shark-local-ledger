@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Colors } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
 import { getMonthlySummary } from '../database/db';
@@ -68,6 +68,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
         </View>
       </SafeAreaView>
 
+      <SafeAreaView edges={['left', 'right']} style={styles.scroll}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -172,6 +173,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
           ))}
         </View>
       </ScrollView>
+      </SafeAreaView>
 
       <MonthPickerModal visible={monthPickerVisible} onClose={() => setMonthPickerVisible(false)} />
       <BudgetModal visible={budgetVisible} onClose={() => setBudgetVisible(false)} />

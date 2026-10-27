@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Category } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
@@ -15,12 +15,14 @@ interface CategoryGridProps {
   categories: Category[];
   selectedCategoryId: string;
   onSelectCategory: (category: Category) => void;
+  scrollEnabled?: boolean;
 }
 
 export const CategoryGrid: React.FC<CategoryGridProps> = ({
   categories,
   selectedCategoryId,
   onSelectCategory,
+  scrollEnabled = true,
 }) => {
   const { triggerHaptic } = useBookkeeping();
 
@@ -31,9 +33,11 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
 
   return (
     <ScrollView
-      style={styles.container}
+      style={[styles.container, scrollEnabled ? styles.scrollable : styles.expanded]}
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
+      scrollEnabled={scrollEnabled}
+      keyboardShouldPersistTaps="handled"
     >
       {categories.length === 0 ? (
         <View style={styles.emptyState}>
@@ -86,9 +90,10 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
     backgroundColor: '#FFFFFF',
   },
+  scrollable: { flex: 1 },
+  expanded: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   contentContainer: {
     paddingVertical: 16,
     paddingHorizontal: 12,

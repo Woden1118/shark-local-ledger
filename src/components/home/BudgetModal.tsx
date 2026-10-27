@@ -134,6 +134,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     fontSize: 24,
     fontWeight: '700',
     color: Colors.textDark,

@@ -5,41 +5,42 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
+  Keyboard,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
+import { localDateString } from '../../utils/calendar';
 
 interface SharkKeypadProps {
   initialAmount?: number;
   initialRemark?: string;
-  initialDate?: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD
+  onOpenDatePicker: () => void;
   onSave: (amount: number, remark: string, date: string) => void;
 }
 
 export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   initialAmount,
   initialRemark = '',
-  initialDate,
+  date,
+  onOpenDatePicker,
   onSave,
 }) => {
   const { triggerHaptic } = useBookkeeping();
 
   const getTodayStr = () => {
-    const d = new Date();
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return localDateString();
   };
 
   const getYestStr = () => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return localDateString(d);
   };
 
-  const [date, setDate] = useState<string>(initialDate || getTodayStr());
   const [remark, setRemark] = useState<string>(initialRemark);
+  const [amountError, setAmountError] = useState('');
   const [expression, setExpression] = useState<string>(
     initialAmount && initialAmount > 0 ? initialAmount.toString() : '0'
   );
@@ -51,7 +52,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
     if (date === today) return '今天';
     if (date === yest) return '昨天';
     const parts = date.split('-');
-    return `${parts[1]}/${parts[2]}`;
+    return `${parts[0]}/${parts[1]}/${parts[2]}`;
   };
 
   // Check if expression has operator
@@ -106,6 +107,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   };
 
   const handleKeyPress = (key: string) => {
+    setAmountError('');
     triggerHaptic('impact');
 
     if (key === '⌫') {
@@ -126,6 +128,11 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
       // If there's already an active calculation, compute first then append
       if (hasOperator) {
         const result = evaluateExpression(expression);
+        if (!Number.isFinite(result) || !Number.isSafeInteger(Math.round(result * 100))) {
+          setAmountError('金额过大，请减少金额后重试');
+          triggerHaptic('warning');
+          return;
+        }
         setExpression(result.toString() + key);
         return;
       }
@@ -171,10 +178,16 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
     if (hasOperator) {
       triggerHaptic('impact');
       const calculated = evaluateExpression(expression);
+      if (!Number.isFinite(calculated) || !Number.isSafeInteger(Math.round(calculated * 100))) {
+        setAmountError('金额过大，请减少金额后重试');
+        triggerHaptic('warning');
+        return;
+      }
       setExpression(calculated.toString());
     } else {
       const finalAmount = evaluateExpression(expression);
-      if (finalAmount <= 0) {
+      if (!Number.isFinite(finalAmount) || finalAmount <= 0 || !Number.isSafeInteger(Math.round(finalAmount * 100))) {
+        setAmountError('请输入有效且大于 0 的金额');
         triggerHaptic('warning');
         return;
       }
@@ -183,15 +196,10 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
     }
   };
 
-  const toggleQuickDate = () => {
+  const openDatePicker = () => {
     triggerHaptic('selection');
-    const today = getTodayStr();
-    const yest = getYestStr();
-    if (date === today) {
-      setDate(yest);
-    } else {
-      setDate(today);
-    }
+    Keyboard.dismiss();
+    onOpenDatePicker();
   };
 
   return (
@@ -209,6 +217,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
             maxLength={30}
             accessibilityLabel="备注"
             returnKeyType="done"
+            onSubmitEditing={Keyboard.dismiss}
           />
         </View>
 
@@ -220,6 +229,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
         </View>
       </View>
 
+      {amountError ? <Text accessibilityRole="alert" style={styles.error}>{amountError}</Text> : null}
       {/* 4x4 Keypad Grid */}
       <View style={styles.keysGrid}>
         {/* Row 1 */}
@@ -233,9 +243,9 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
           <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('9')} accessibilityRole="button" accessibilityLabel="数字 9">
             <Text style={styles.numKeyText}>9</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.dateKeyBtn]} onPress={toggleQuickDate} accessibilityRole="button" accessibilityLabel={`记账日期 ${getDateLabel()}`}>
+          <TouchableOpacity style={[styles.keyBtn, styles.dateKeyBtn]} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={`记账日期 ${date}，打开日历`}>
             <Ionicons name="calendar-outline" size={16} color={Colors.textDark} />
-            <Text style={styles.dateKeyText}>{getDateLabel()}</Text>
+            <Text style={styles.dateKeyText} numberOfLines={1} adjustsFontSizeToFit>{getDateLabel()}</Text>
           </TouchableOpacity>
         </View>
 
@@ -299,7 +309,9 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
 };
 
 const styles = StyleSheet.create({
+  error: { color: '#B42318', paddingHorizontal: 16, paddingVertical: 4, fontSize: 13 },
   keypadWrapper: {
+    flexShrink: 0,
     backgroundColor: '#F8F9FA',
     borderTopWidth: 1,
     borderTopColor: '#EBEBEB',
@@ -318,11 +330,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
     marginRight: 12,
   },
   remarkInput: {
     flex: 1,
-    fontSize: 14,
+    minWidth: 0,
+    fontSize: 16,
     color: Colors.textDark,
     marginLeft: 6,
     paddingVertical: 4,
@@ -331,6 +345,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     maxWidth: '55%',
+    minWidth: 0,
   },
   currencySign: {
     fontSize: 18,
@@ -339,6 +354,7 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   amountValueText: {
+    flexShrink: 1,
     fontSize: 26,
     fontWeight: '800',
     color: Colors.textDark,
@@ -376,6 +392,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0F2F5',
   },
   dateKeyText: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: '600',
     color: Colors.textDark,

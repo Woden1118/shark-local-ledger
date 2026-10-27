@@ -63,10 +63,22 @@ html = html.replace(/\s*<\/head>/, `
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-<meta name="theme-color" content="#FFDA44">
+<meta name="theme-color" content="#FFDF3F">
+<meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="鲨鱼记账">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style id="shark-viewport">
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; -webkit-text-size-adjust: 100%; color-scheme: light; }
+html { background: #FFDF3F; }
+body { background: #F2F3F5; }
+#root { position: fixed; top: var(--app-viewport-top, 0px); left: var(--app-viewport-left, 0px); width: var(--app-viewport-width, 100%); height: var(--app-viewport-height, 100%); min-height: 0; overflow: hidden; }
+@supports (height: 100dvh) { #root { height: var(--app-viewport-height, 100dvh); } }
+/* Native Web modals are portals outside #root and need the same bounds. */
+[role="dialog"][aria-modal="true"] { top: var(--app-viewport-top, 0px) !important; left: var(--app-viewport-left, 0px) !important; bottom: auto !important; right: auto !important; width: var(--app-viewport-width, 100%) !important; height: var(--app-viewport-height, 100%) !important; max-height: var(--app-viewport-height, 100%) !important; }
+@supports (height: 100dvh) { [role="dialog"][aria-modal="true"] { height: var(--app-viewport-height, 100dvh) !important; max-height: var(--app-viewport-height, 100dvh) !important; } }
+</style>
+<script src="/app-viewport.js"></script>
 <!-- /shark-pwa -->
 </head>`);
 fs.writeFileSync(indexPath, html);
@@ -79,7 +91,9 @@ function listFiles(directory) {
 }
 
 const files = listFiles(output).filter((file) =>
-  !['sw.js', 'pwa-version.json', '_headers', '_redirects', 'metadata.json'].includes(path.basename(file))
+  // Recovery is intentionally network-only. Treating its HTML as a binary
+  // asset would reject a valid text/html response and fail the whole install.
+  !['sw.js', 'pwa-version.json', '_headers', '_redirects', 'metadata.json', 'repair.html'].includes(path.basename(file))
   && !file.endsWith('.map')
 ).sort();
 const hash = crypto.createHash('sha256');

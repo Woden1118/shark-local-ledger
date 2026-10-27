@@ -4,10 +4,10 @@
 
 ## iPhone 安装离线网页版
 
-安装地址：[鲨鱼本地记账](https://shark-local-ledger.tartwood8.chatgpt.site)。当前为私有站点，使用创建站点的 ChatGPT 账号登录访问；账单仍仅保存在设备。
+安装地址：[鲨鱼本地记账](https://shark-local-ledger.tartwood8.chatgpt.site)。当前为公开免登录站点；账单仍仅保存在设备，不会随站点公开。
 
-1. 首次保持联网，用 **Safari** 打开正式 HTTPS 安装地址，点 **Continue with ChatGPT** 完成网站自己的登录。即使已经登录 ChatGPT，这个私有网站也需要建立单独的登录会话；可以直接打开[网站登录入口](https://shark-local-ledger.tartwood8.chatgpt.site/signin-with-chatgpt)。
-2. 点 Safari 的**分享 → 添加到主屏幕**。
+1. 首次保持联网，用 **Safari** 打开正式 HTTPS 安装地址。
+2. 点 Safari 的**分享 → 添加到主屏幕**；若有“作为网页 App 打开”开关，请开启，再点“添加”。
 3. 从桌面新图标打开应用，进入**我的**，等待显示**已可离线使用**。
 4. 开启飞行模式，关闭后重新打开桌面应用，确认能记账和查看图表。
 
@@ -15,13 +15,24 @@
 
 首次安装和下载新版本需要网络，离线就绪后日常记账无需电脑运行或网络连接。有新版本时，在“我的”点“更新并重新打开”；更新不清空账本。
 
-如果 Safari 或 Edge 显示“无法打开页面”或 `ERR_FAILED`，先检查网站域名和登录跳转域名 `auth.openai.com` 的网络连通性。浏览器错误页不代表应用已经加载；不要通过清理网站数据排查，以免删除本地账本。看到 **Continue with ChatGPT** 则表示网站入口已连通，下一步是完成网站登录。
+如果 Safari 或 Edge 在页面加载前显示“无法打开页面”或 `ERR_FAILED`，请记录具体错误并检查此域名的网络连通性。当前站点已免登录，网络、DNS 或 TLS 问题仍可能阻止浏览器到达站点。若能打开页面但离线组件异常，可联网访问[修复入口](https://shark-local-ledger.tartwood8.chatgpt.site/repair.html)更新组件。不要清理网站数据，以免删除本地账本。
+
+Safari 普通标签页会保留浏览器地址栏；添加到主屏幕后从桌面图标打开，才会以独立应用方式显示。系统状态栏与底部手势区域由 iOS 管理。已启用 iOS standalone 的边缘延伸配置并保留安全区，页面会根据可见视口、安全区域和软键盘调整大小；短屏或横屏时可滚动查看完整内容。首页参考手机记账应用：居中标题、黄色顶部、五个真实快捷入口、白色通栏账单列表与更紧凑的底部导航。账本为空时显示真实空态，不添加示例流水。
+
+离线组件在恢复联网和重新回到前台时检查资源、修复缺失文件；缓存故障会回退到网络，不阻断正常联网访问。只下载实际使用的 Ionicons 字体。
 
 ## 构建和验证 PWA
+
+记账键盘的日期按钮会打开日历，可以按月、按年切换并选择任意日期，也保留“今天 / 昨天”快捷入口。补记或修改到其他月份后，首页会显示账单对应月份。金额无效时显示文字提示；重新打开记账窗口会开始新的输入。
 
 ```powershell
 npm run build:pwa
 npm run verify:pwa
+node scripts/verify-calendar.cjs
+node scripts/verify-entry.cjs
+node scripts/verify-mobile-entry.cjs
+node scripts/verify-mobile-viewport.cjs
+node scripts/verify-pwa-runtime.cjs
 npm run preview:pwa
 ```
 
@@ -66,6 +77,18 @@ npx expo start --tunnel --port 8081
 ```
 
 使用新的二维码。隧道需要网络服务可用，加载速度通常比局域网慢。
+
+## 2026-10-27 更新
+
+- 修复确认弹窗被全屏 CSS 撑开的问题；底部导航跟随可见视口，桌面宽度与正文对齐。
+- 首页可整体滚动，支持 320px 窄屏及横屏；大金额自适应，保留黄白配色。
+- 明细搜索备注、分类、金额和日期，可组合收入/支出、分类、所选月/全部月份，结果显示笔数与收支合计。
+- 首页显示预算剩余/超支和剩余天数日均可用金额。
+- 统计可前后切换周/月/年并回到今天；年趋势按月聚合，窄屏自动减少横轴标签。
+- “我的 → 导入 CSV 账单”支持本地 UTF-8 文件或粘贴，先预览再确认，跳过重复及无效行。CSV 支持“类型/金额/日期”必填列，“分类/备注/ID/创建时间”可选，或英文 type/amount/date/category/remark/id/createdAt。适配本应用导出格式和同表头通用表格；不是支付宝/微信原始账单的自动适配器。
+- CSV 复用 PapaParse，许可与参考项目见 THIRD_PARTY_NOTICES.md。导入失败时不保留部分新增记录；现有存储键和旧 JSON 备份兼容。
+
+验证：`npm run typecheck`、`npm run lint`、`npm run test:ledger`、原有存储/键盘/日历/视口/PWA 回归脚本和浏览器预览。真机 Safari 键盘与主屏幕模式仍需设备实测。
 
 ## 已实现功能
 

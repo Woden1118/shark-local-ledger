@@ -16,6 +16,7 @@ import {
   DEFAULT_INCOME_CATEGORIES,
 } from '../constants/categories';
 import { fromCents, parseImportedCents, toCents } from './money';
+import { transactionsCSV } from '../utils/csv';
 
 const DB_NAME = 'shark_bookkeeping.db';
 const DATABASE_VERSION = 3;
@@ -264,6 +265,10 @@ export function updateTransaction(tx: Transaction): void {
       tx.id,
     ]
   );
+}
+
+export function getAllTransactions(): Transaction[] {
+  return getDatabase().getAllSync<TransactionRow>('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;').map(mapTransaction);
 }
 
 export function getTransaction(id: string): Transaction | null {
@@ -518,15 +523,7 @@ export function exportToJSON(): string {
 }
 
 export function exportToCSV(): string {
-  const rows = getDatabase().getAllSync<TransactionRow>('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;').map(mapTransaction);
-  const header = 'ID,类型,分类,金额,日期,备注,创建时间\n';
-  const body = rows
-    .map((tx) => {
-      const remark = (tx.remark || '').replace(/"/g, '""');
-      return '"' + tx.id + '","' + (tx.type === 'expense' ? '支出' : '收入') + '","' + tx.categoryName + '",' + tx.amount.toFixed(2) + ',"' + tx.date + '","' + remark + '",' + tx.createdAt;
-    })
-    .join('\n');
-  return '\uFEFF' + header + body;
+  return transactionsCSV(getAllTransactions());
 }
 
 function validTransaction(value: any): boolean {
@@ -578,35 +575,37 @@ export function importFromJSON(jsonString: string): boolean {
     const categories = Array.isArray(data.categories) ? data.categories : [];
     const templates = Array.isArray(data.templates) ? data.templates : [];
     const budgets = Array.isArray(data.budgets) ? data.budgets : [];
-    for (const item of categories) {
-      if (!item || typeof item.id !== 'string' || typeof item.name !== 'string') continue;
-      db.runSync(
-        'INSERT OR REPLACE INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
-        [item.id, item.name, item.icon || 'ellipsis-horizontal-outline', item.iconFamily || 'Ionicons', item.type === 'income' ? 'income' : 'expense', item.color || '#78909C', Number(item.sortOrder || 100), item.isCustom ? 1 : 0]
-      );
-    }
-    for (const item of transactions) {
-      if (!validTransaction(item)) continue;
-      const cents = parseImportedCents(item.amount, item.amountCents)!;
-      db.runSync(
-        'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
-        [item.id, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', item.date, Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
-      );
-    }
-    for (const item of templates) {
-      if (!validTemplate(item)) continue;
-      const cents = parseImportedCents(item.amount, item.amountCents)!;
-      db.runSync(
-        'INSERT OR REPLACE INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
-        [item.id, item.name, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
-      );
-    }
-    for (const item of budgets) {
-      if (!item || typeof item.yearMonth !== 'string') continue;
-      const cents = parseImportedCents(item.amount, item.amountCents);
-      if (cents === null || cents <= 0) continue;
-      db.runSync('INSERT OR REPLACE INTO budgets (yearMonth, amount, amountCents) VALUES (?, ?, ?);', [item.yearMonth, fromCents(cents), cents]);
-    }
+    db.withTransactionSync(() => {
+      for (const item of categories) {
+        if (!item || typeof item.id !== 'string' || typeof item.name !== 'string') continue;
+        db.runSync(
+          'INSERT OR REPLACE INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom) VALUES (?, ?, ?, ?, ?, ?, ?, ?);',
+          [item.id, item.name, item.icon || 'ellipsis-horizontal-outline', item.iconFamily || 'Ionicons', item.type === 'income' ? 'income' : 'expense', item.color || '#78909C', Number(item.sortOrder || 100), item.isCustom ? 1 : 0]
+        );
+      }
+      for (const item of transactions) {
+        if (!validTransaction(item)) continue;
+        const cents = parseImportedCents(item.amount, item.amountCents)!;
+        db.runSync(
+          'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+          [item.id, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', item.date, Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
+        );
+      }
+      for (const item of templates) {
+        if (!validTemplate(item)) continue;
+        const cents = parseImportedCents(item.amount, item.amountCents)!;
+        db.runSync(
+          'INSERT OR REPLACE INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+          [item.id, item.name, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
+        );
+      }
+      for (const item of budgets) {
+        if (!item || typeof item.yearMonth !== 'string') continue;
+        const cents = parseImportedCents(item.amount, item.amountCents);
+        if (cents === null || cents <= 0) continue;
+        db.runSync('INSERT OR REPLACE INTO budgets (yearMonth, amount, amountCents) VALUES (?, ?, ?);', [item.yearMonth, fromCents(cents), cents]);
+      }
+    });
     return true;
   } catch (error) {
     console.error('Import failed:', error);

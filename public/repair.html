@@ -8,7 +8,7 @@ body{margin:0;background:#fff9e9;color:#292929;font-family:system-ui,sans-serif;
 </style>
 <main>
 <h1>修复鲨鱼记账打开问题</h1>
-<p>更新离线页面组件，解决 Safari 的重定向错误。请保持联网。</p>
+<p>更新离线页面组件，修复离线资源和 Safari 打开异常。请保持联网。</p>
 <p>此操作不会删除本地账单、账本或设置。</p>
 <button id="repair">更新组件并打开记账</button>
 <p id="status" role="status" aria-live="polite"></p>
@@ -27,7 +27,7 @@ function waitForState(worker, target) {
     }
     function check() {
       if (target.includes(worker.state)) finish();
-      else if (worker.state === 'redundant') finish(new Error('组件下载失败，请确认已登录后重试。'));
+      else if (worker.state === 'redundant') finish(new Error('组件下载失败，请检查网络后重试。'));
     }
     worker.addEventListener('statechange', check);
     check();

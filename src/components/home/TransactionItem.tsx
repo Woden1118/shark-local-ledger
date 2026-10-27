@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Alert } from '../common/AppDialog';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Transaction } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
@@ -83,24 +83,21 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction })
       <View
         style={[
           styles.iconCircle,
-          { backgroundColor: isExpense ? '#FFF9DB' : '#E8F5E9' },
+          { backgroundColor: isExpense ? '#F5F5F5' : '#EFF8F3' },
         ]}
       >
         <Ionicons
           name={(transaction.categoryIcon || 'pricetag-outline') as any}
-          size={20}
+          size={23}
           color={isExpense ? '#D4A017' : Colors.incomeGreen}
         />
       </View>
 
       {/* Info: Name & Remark */}
       <View style={styles.infoCol}>
-        <Text style={styles.nameText}>
+        <Text style={styles.nameText} numberOfLines={1}>
           {transaction.remark ? transaction.remark : transaction.categoryName}
         </Text>
-        {transaction.remark ? (
-          <Text style={styles.categorySubText}>{transaction.categoryName}</Text>
-        ) : null}
       </View>
 
       {/* Amount */}
@@ -109,6 +106,8 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction })
           styles.amountText,
           isExpense ? styles.expenseText : styles.incomeText,
         ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
       >
         {amountStr}
       </Text>
@@ -120,7 +119,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 13,
     paddingHorizontal: 16,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -136,24 +135,23 @@ const styles = StyleSheet.create({
   },
   infoCol: {
     flex: 1,
+    minWidth: 0,
+    paddingRight: 12,
     justifyContent: 'center',
   },
   nameText: {
     fontSize: 16,
-    fontWeight: '500',
-    color: Colors.textDark,
-  },
-  categorySubText: {
-    fontSize: 12,
-    color: Colors.textMuted,
-    marginTop: 2,
+    fontWeight: '400',
+    color: '#555555',
   },
   amountText: {
     fontSize: 17,
-    fontWeight: '600',
+    fontWeight: '400',
+    maxWidth: '48%',
+    fontVariant: ['tabular-nums'],
   },
   expenseText: {
-    color: Colors.textDark,
+    color: '#555555',
   },
   incomeText: {
     color: Colors.incomeGreen,

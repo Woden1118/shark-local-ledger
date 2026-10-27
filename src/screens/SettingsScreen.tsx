@@ -5,11 +5,10 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   Platform,
-  StatusBar,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Alert } from '../components/common/AppDialog';
 import { exportTextFile } from '../utils/exportTextFile';
 import { Colors } from '../constants/theme';
@@ -17,10 +16,12 @@ import { useBookkeeping } from '../context/BookkeepingContext';
 import * as db from '../database/db';
 import { BudgetModal } from '../components/home/BudgetModal';
 import { PwaSettingsPanel } from '../components/common/PwaSupport';
+import { CsvImportModal } from '../components/settings/CsvImportModal';
 
 export const SettingsScreen: React.FC = () => {
   const { budget, templates, deleteTemplate, refreshData, triggerHaptic } = useBookkeeping();
   const [isBudgetModalVisible, setIsBudgetModalVisible] = useState(false);
+  const [csvVisible, setCsvVisible] = useState(false);
 
   const handleExportCSV = async () => {
     try {
@@ -113,11 +114,12 @@ export const SettingsScreen: React.FC = () => {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
           <Text style={styles.headerTitle}>我的 / 设置</Text>
         </SafeAreaView>
       </View>
 
+      <SafeAreaView edges={['left', 'right']} style={styles.scrollView}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -133,7 +135,7 @@ export const SettingsScreen: React.FC = () => {
             <View style={styles.badgeRow}>
               <View style={styles.badge}>
                 <Ionicons name="shield-checkmark" size={12} color="#008000" />
-                <Text style={styles.badgeText}>100% 本地离线沙盒</Text>
+                <Text style={styles.badgeText}>账单保存在本机</Text>
               </View>
               <View style={[styles.badge, styles.badgeYellow]}>
                 <Text style={styles.badgeYellowText}>为 iPhone 优化</Text>
@@ -220,6 +222,10 @@ export const SettingsScreen: React.FC = () => {
         {/* Section: 数据管理 (核心本地能力) */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>数据管理与备份 (纯本地)</Text>
+          <TouchableOpacity style={styles.menuRow} onPress={() => setCsvVisible(true)} accessibilityRole="button" accessibilityLabel="导入 CSV 账单">
+            <View style={styles.menuLeft}><View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}><Ionicons name="document-attach-outline" size={18} color="#987916" /></View><View style={{ flex: 1 }}><Text style={styles.menuLabel}>导入 CSV 账单</Text><Text style={styles.menuSubLabel}>文件或粘贴导入，预览确认、重复跳过</Text></View></View>
+            <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.menuRow}
@@ -351,8 +357,10 @@ export const SettingsScreen: React.FC = () => {
           </View>
         </View>
       </ScrollView>
+      </SafeAreaView>
 
       {/* Budget Modal */}
+      {csvVisible ? <CsvImportModal onClose={() => setCsvVisible(false)} /> : null}
       <BudgetModal
         visible={isBudgetModalVisible}
         onClose={() => setIsBudgetModalVisible(false)}
@@ -368,7 +376,6 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: Colors.primaryYellow,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
     borderBottomLeftRadius: 18,
     borderBottomRightRadius: 18,
   },

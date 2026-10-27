@@ -5,14 +5,18 @@ import {
   StyleSheet,
   Modal,
   TouchableOpacity,
-  SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Category, TransactionType } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { CategoryGrid } from './CategoryGrid';
 import { SharkKeypad } from './SharkKeypad';
+import { TransactionDatePicker } from './TransactionDatePicker';
+import { localDateString } from '../../utils/calendar';
 
 export const AddTransactionModal: React.FC = () => {
   const {
@@ -24,11 +28,15 @@ export const AddTransactionModal: React.FC = () => {
     categories,
     templates,
     triggerHaptic,
+    setCurrentYearMonth,
   } = useBookkeeping();
 
   const [activeType, setActiveType] = useState<TransactionType>('expense');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [entryDate, setEntryDate] = useState(localDateString);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [compactLayout, setCompactLayout] = useState(false);
 
   // Sync state when opening for edit or new
   useEffect(() => {
@@ -55,6 +63,8 @@ export const AddTransactionModal: React.FC = () => {
         setSelectedCategory(firstExp || null);
       }
       setSelectedTemplateId(null);
+      setDatePickerOpen(false);
+      setEntryDate(editingTransaction?.date || localDateString());
     }, 0);
 
     return () => clearTimeout(timeout);
@@ -97,6 +107,8 @@ export const AddTransactionModal: React.FC = () => {
       });
     }
 
+    const [year, month] = date.split('-').map(Number);
+    setCurrentYearMonth(year, month);
     closeAddModal();
   };
 
@@ -123,106 +135,125 @@ export const AddTransactionModal: React.FC = () => {
     <Modal
       visible={isAddModalVisible}
       animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={closeAddModal}
+      presentationStyle="fullScreen"
+      onRequestClose={datePickerOpen ? () => setDatePickerOpen(false) : closeAddModal}
     >
       <SafeAreaView style={styles.container}>
-        {/* Top Header matching Screenshot 3 */}
-        <View style={styles.topHeader}>
-          {/* Segmented Control */}
-          <View style={styles.segmentContainer}>
-            <TouchableOpacity
-              style={[
-                styles.segmentTab,
-                activeType === 'expense' && styles.segmentTabActive,
-              ]}
-              onPress={() => handleTypeChange('expense')}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeType === 'expense' }}
-              accessibilityLabel="支出"
-              activeOpacity={0.75}
-            >
-              <Text
+        <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {/* Top Header matching Screenshot 3 */}
+          <View style={styles.topHeader}>
+            {/* Segmented Control */}
+            <View style={styles.segmentContainer}>
+              <TouchableOpacity
                 style={[
-                  styles.segmentText,
-                  activeType === 'expense' && styles.segmentTextActive,
+                  styles.segmentTab,
+                  activeType === 'expense' && styles.segmentTabActive,
                 ]}
+                onPress={() => handleTypeChange('expense')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeType === 'expense' }}
+                accessibilityLabel="支出"
+                activeOpacity={0.75}
               >
-                支出
-              </Text>
-              {activeType === 'expense' ? <View style={styles.activeUnderline} /> : null}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.segmentTab,
-                activeType === 'income' && styles.segmentTabActive,
-              ]}
-              onPress={() => handleTypeChange('income')}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activeType === 'income' }}
-              accessibilityLabel="收入"
-              activeOpacity={0.75}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  activeType === 'income' && styles.segmentTextActive,
-                ]}
-              >
-                收入
-              </Text>
-              {activeType === 'income' ? <View style={styles.activeUnderline} /> : null}
-            </TouchableOpacity>
-          </View>
-
-          {/* Cancel button */}
-          <TouchableOpacity
-            style={styles.cancelBtn}
-            onPress={closeAddModal}
-            accessibilityRole="button"
-            accessibilityLabel="取消记账"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Text style={styles.cancelText}>取消</Text>
-          </TouchableOpacity>
-        </View>
-
-        {currentTemplates.length > 0 ? (
-          <View style={styles.templatesSection}>
-            <Text style={styles.templatesTitle}>常用</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templatesRow}>
-              {currentTemplates.map((template) => (
-                <TouchableOpacity
-                  key={template.id}
-                  style={[styles.templateChip, selectedTemplateId === template.id && styles.templateChipActive]}
-                  onPress={() => handleTemplateSelect(template)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`使用常用模板 ${template.name}`}
+                <Text
+                  style={[
+                    styles.segmentText,
+                    activeType === 'expense' && styles.segmentTextActive,
+                  ]}
                 >
-                  <Text style={styles.templateChipName} numberOfLines={1}>{template.name}</Text>
-                  <Text style={styles.templateChipAmount}>¥{template.amount.toFixed(2)}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+                  支出
+                </Text>
+                {activeType === 'expense' ? <View style={styles.activeUnderline} /> : null}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.segmentTab,
+                  activeType === 'income' && styles.segmentTabActive,
+                ]}
+                onPress={() => handleTypeChange('income')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeType === 'income' }}
+                accessibilityLabel="收入"
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    activeType === 'income' && styles.segmentTextActive,
+                  ]}
+                >
+                  收入
+                </Text>
+                {activeType === 'income' ? <View style={styles.activeUnderline} /> : null}
+              </TouchableOpacity>
+            </View>
+
+            {/* Cancel button */}
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              onPress={closeAddModal}
+              accessibilityRole="button"
+              accessibilityLabel="取消记账"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={styles.cancelText}>取消</Text>
+            </TouchableOpacity>
           </View>
-        ) : null}
 
-        {/* Categories Grid */}
-        <CategoryGrid
-          categories={currentCategories}
-          selectedCategoryId={selectedCategory?.id || ''}
-          onSelectCategory={(cat) => setSelectedCategory(cat)}
-        />
+          <View style={styles.content}>
+            <ScrollView
+              style={styles.content}
+              contentContainerStyle={compactLayout ? styles.scrollContent : styles.fixedContent}
+              scrollEnabled={compactLayout}
+              keyboardShouldPersistTaps="handled"
+              onLayout={({ nativeEvent }) => setCompactLayout(nativeEvent.layout.height < 480)}
+            >
+              {currentTemplates.length > 0 ? (
+                <View style={styles.templatesSection}>
+                  <Text style={styles.templatesTitle}>常用</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templatesRow}>
+                    {currentTemplates.map((template) => (
+                      <TouchableOpacity
+                        key={template.id}
+                        style={[styles.templateChip, selectedTemplateId === template.id && styles.templateChipActive]}
+                        onPress={() => handleTemplateSelect(template)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`使用常用模板 ${template.name}`}
+                      >
+                        <Text style={styles.templateChipName} numberOfLines={1}>{template.name}</Text>
+                        <Text style={styles.templateChipAmount}>¥{template.amount.toFixed(2)}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
 
-        {/* Custom Shark Keypad */}
-        <SharkKeypad
-          key={editingTransaction ? `edit-${editingTransaction.id}` : `new-${selectedTemplateId || 'blank'}`}
-          initialAmount={selectedTemplate?.amount || editingTransaction?.amount}
-          initialRemark={selectedTemplate?.remark || editingTransaction?.remark || ''}
-          initialDate={editingTransaction?.date}
-          onSave={handleSave}
-        />
+              {/* Categories Grid */}
+              <CategoryGrid
+                categories={currentCategories}
+                selectedCategoryId={selectedCategory?.id || ''}
+                onSelectCategory={(cat) => setSelectedCategory(cat)}
+                scrollEnabled={!compactLayout}
+              />
+
+              {/* Custom Shark Keypad */}
+              {isAddModalVisible ? <SharkKeypad
+                key={editingTransaction ? `edit-${editingTransaction.id}` : `new-${selectedTemplateId || 'blank'}`}
+                initialAmount={selectedTemplate?.amount || editingTransaction?.amount}
+                initialRemark={selectedTemplate?.remark || editingTransaction?.remark || ''}
+                date={entryDate}
+                onOpenDatePicker={() => setDatePickerOpen(true)}
+                onSave={handleSave}
+              /> : null}
+            </ScrollView>
+            {datePickerOpen ? <TransactionDatePicker value={entryDate} onClose={() => setDatePickerOpen(false)} onSelect={(date) => {
+              triggerHaptic('selection');
+              setEntryDate(date);
+              setDatePickerOpen(false);
+            }} /> : null}
+          </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
@@ -232,7 +263,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
+  content: { flex: 1, minHeight: 0 },
+  fixedContent: { flex: 1 },
+  scrollContent: { flexGrow: 1 },
   topHeader: {
     backgroundColor: Colors.primaryYellow,
     flexDirection: 'row',

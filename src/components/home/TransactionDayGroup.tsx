@@ -44,15 +44,17 @@ export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group 
 
 const styles = StyleSheet.create({
   groupContainer: {
-    marginBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#EAEAEA',
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#F7F8FA',
+    paddingTop: 14,
+    paddingBottom: 4,
+    backgroundColor: '#FFFFFF',
   },
   dateCol: {
     flexDirection: 'row',
@@ -62,7 +64,7 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 13,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   dayOfWeekText: {
     fontSize: 13,
@@ -70,12 +72,16 @@ const styles = StyleSheet.create({
   },
   totalCol: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    flexShrink: 1,
+    paddingLeft: 8,
     gap: 12,
   },
   totalText: {
     fontSize: 13,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   totalIncomeText: {
     color: Colors.incomeGreen,

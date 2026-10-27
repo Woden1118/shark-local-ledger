@@ -1,6 +1,6 @@
 export const Colors = {
   // Signature Shark Bookkeeping Yellow
-  primaryYellow: '#FFDA44',
+  primaryYellow: '#FFDF3F',
   primaryYellowDark: '#ECC427',
   primaryYellowLight: '#FFF6D1',
   yellowBadge: '#FFE066',
@@ -30,7 +30,7 @@ export const Colors = {
   // Keypad
   keypadBg: '#F2F3F5',
   keypadButton: '#FFFFFF',
-  keypadAction: '#FFDA44',
+  keypadAction: '#FFDF3F',
 
   // Charts palette (vibrant, modern, distinct for pie chart)
   chartPalette: [

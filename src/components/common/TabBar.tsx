@@ -1,9 +1,11 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
+import { BottomBarFrame } from './BottomBarFrame';
+
+const TAB_BAR_HEIGHT = 74;
 
 export type TabType = 'home' | 'charts' | 'books' | 'settings';
 
@@ -29,7 +31,7 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
   };
 
   return (
-    <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.wrapper}>
+    <BottomBarFrame style={styles.wrapper} contentHeight={TAB_BAR_HEIGHT}>
       <View style={styles.surface} pointerEvents="none" />
       <View style={styles.container} testID="bottom-tab-bar">
         {NAV_ITEMS.map((item) => {
@@ -89,35 +91,31 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
           );
         })}
       </View>
-    </SafeAreaView>
+    </BottomBarFrame>
   );
 };
 
 const styles = StyleSheet.create({
   wrapper: {
     position: 'relative',
-    paddingBottom: 6,
+    paddingBottom: 0,
+    backgroundColor: '#FFFFFF',
     zIndex: 10,
   },
   surface: {
     position: 'absolute',
-    top: 18,
+    top: 12,
     bottom: 0,
     left: 0,
     right: 0,
     backgroundColor: Colors.cardBackground,
     borderTopWidth: 1,
     borderTopColor: '#ECEEF1',
-    shadowColor: '#20242C',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.035,
-    shadowRadius: 10,
-    elevation: 8,
   },
   container: {
     flexDirection: 'row',
     // Include the raised circle in the touch bounds on native platforms.
-    height: 80,
+    height: TAB_BAR_HEIGHT,
   },
   item: {
     flex: 1,
@@ -126,7 +124,7 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingBottom: 6,
+    paddingBottom: 4,
     gap: 4,
   },
   iconSlot: {
@@ -138,30 +136,25 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 11,
     lineHeight: 16,
-    fontWeight: '500',
+    fontWeight: '400',
     color: Colors.textSecondary,
     textAlign: 'center',
   },
   activeLabel: {
     color: Colors.textDark,
-    fontWeight: '700',
+    fontWeight: '500',
   },
   addCircle: {
     position: 'absolute',
     top: 0,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: Colors.primaryYellow,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 4,
+    borderWidth: 3,
     borderColor: Colors.cardBackground,
-    shadowColor: '#CFA911',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 5,
   },
   addLabel: {
     color: Colors.textDark,

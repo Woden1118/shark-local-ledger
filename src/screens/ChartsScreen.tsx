@@ -5,11 +5,9 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
-  Platform,
-  StatusBar,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { TransactionType } from '../types';
 import { Colors } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
@@ -17,25 +15,24 @@ import * as db from '../database/db';
 import { DonutPieChart } from '../components/charts/DonutPieChart';
 import { TrendLineChart } from '../components/charts/TrendLineChart';
 import { RankingList } from '../components/charts/RankingList';
+import { aggregateMonthlyTrend, shiftPeriod } from '../utils/ledger';
+import { localDateString } from '../utils/calendar';
 
 type PeriodType = 'week' | 'month' | 'year';
 type ViewMode = 'pie' | 'trend';
 
 export const ChartsScreen: React.FC = () => {
-  const { dataVersion, triggerHaptic } = useBookkeeping();
+  const { dataVersion, triggerHaptic, currentYear, currentMonth } = useBookkeeping();
 
   const [activeType, setActiveType] = useState<TransactionType>('expense');
-  const [activePeriod, setActivePeriod] = useState<PeriodType>('week');
+  const [activePeriod, setActivePeriod] = useState<PeriodType>('month');
   const [viewMode, setViewMode] = useState<ViewMode>('pie'); // Default to pie chart per user's request!
 
-  // Date reference string YYYY-MM-DD
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  const todayStr = useMemo(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  }, []);
-
-  const dateRef = todayStr;
+  const [dateRef, setDateRef] = useState(() => `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`);
+  const navigatePeriod = (delta: number) => {
+    triggerHaptic('selection');
+    setDateRef(value => shiftPeriod(value, activePeriod, delta));
+  };
 
   const handleTypeToggle = () => {
     triggerHaptic('selection');
@@ -66,7 +63,10 @@ export const ChartsScreen: React.FC = () => {
   const trendData = useMemo(() => {
     void dataVersion;
     try {
-      return db.getTrendData(activeType, activePeriod, dateRef);
+      const data = db.getTrendData(activeType, activePeriod, dateRef);
+      if (activePeriod !== 'year') return data;
+      const points = aggregateMonthlyTrend(data.points);
+      return { ...data, points, avg: Math.round(data.total * 100 / Math.max(1, points.length)) / 100 };
     } catch {
       return { points: [], total: 0, avg: 0 };
     }
@@ -94,7 +94,7 @@ export const ChartsScreen: React.FC = () => {
     <View style={styles.container}>
       {/* Signature Yellow Top Header matching Screenshot 2 */}
       <View style={styles.header}>
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
           {/* Top Row: Type Dropdown */}
           <View style={styles.topRow}>
             <TouchableOpacity
@@ -191,12 +191,16 @@ export const ChartsScreen: React.FC = () => {
 
           {/* Time Range Sub-bar */}
           <View style={styles.rangeSubBar}>
-            <Text style={styles.rangeText}>{rangeLabel}</Text>
+            <TouchableOpacity onPress={() => navigatePeriod(-1)} accessibilityRole="button" accessibilityLabel="查看上一期" style={styles.periodArrow}><Ionicons name="chevron-back" size={20} color={Colors.textDark} /></TouchableOpacity>
+            <Text style={[styles.rangeText, { flex: 1, textAlign: 'center' }]}>{rangeLabel}</Text>
+            <TouchableOpacity onPress={() => navigatePeriod(1)} accessibilityRole="button" accessibilityLabel="查看下一期" style={styles.periodArrow}><Ionicons name="chevron-forward" size={20} color={Colors.textDark} /></TouchableOpacity>
+            <TouchableOpacity onPress={() => setDateRef(localDateString())} accessibilityRole="button" accessibilityLabel="回到当前周期" style={styles.periodArrow}><Text style={styles.rangeText}>今天</Text></TouchableOpacity>
           </View>
         </SafeAreaView>
       </View>
 
       {/* Main Content Area */}
+      <SafeAreaView edges={['left', 'right']} style={styles.scrollView}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -214,6 +218,7 @@ export const ChartsScreen: React.FC = () => {
             points={trendData.points}
             total={trendData.total}
             avg={trendData.avg}
+            averageLabel={activePeriod === 'year' ? '月均' : '日均'}
             type={activeType}
           />
         )}
@@ -221,6 +226,7 @@ export const ChartsScreen: React.FC = () => {
         {/* Category Ranking List */}
         <RankingList data={categoryStats} type={activeType} />
       </ScrollView>
+      </SafeAreaView>
     </View>
   );
 };
@@ -232,7 +238,6 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: Colors.primaryYellow,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
     borderBottomLeftRadius: 18,
     borderBottomRightRadius: 18,
     shadowColor: '#000',
@@ -321,7 +326,9 @@ const styles = StyleSheet.create({
     color: Colors.textDark,
     fontWeight: '700',
   },
+  periodArrow: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   rangeSubBar: {
+    flexDirection: 'row',
     alignItems: 'center',
     marginTop: 10,
   },
@@ -334,6 +341,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 112,
+    paddingBottom: 24,
   },
 });

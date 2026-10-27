@@ -22,11 +22,11 @@ function loadDatabase() {
     cache.set(filename, exports);
     const source = fs.readFileSync(filename, 'utf8');
     const code = ts.transpileModule(source, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
     vm.runInNewContext(code, {
       exports,
-      require: (specifier) => load(path.resolve(path.dirname(filename), specifier + '.ts')),
+      require: (specifier) => specifier.startsWith('.') ? load(path.resolve(path.dirname(filename), specifier + '.ts')) : require(specifier),
       window: { localStorage: storage },
       console: { ...console, error: (...args) => capturedErrors.push(args[0]) },
       Date,
@@ -81,6 +81,13 @@ async function main() {
   assert.equal(db.importFromJSON('invalid JSON'), false);
   assert.equal(capturedErrors.length, 1, 'Malformed backup must report an error');
   assert.equal(db.getMonthlySummary(2026, 10).totalExpense, 12.34, 'Failed import must preserve ledger');
+  const beforeFailure = db.exportToJSON();
+  const originalSet = storage.setItem;
+  storage.setItem = () => { throw new Error('Storage full'); };
+  assert.equal(db.importFromJSON(JSON.stringify({ transactions: [{ ...transaction, id: 'failed-import', amount: 99 }] })), false);
+  storage.setItem = originalSet;
+  assert.equal(db.getTransaction('failed-import'), null, 'Failed import must not change the in-memory ledger');
+  assert.equal(JSON.parse(db.exportToJSON()).transactions.length, JSON.parse(beforeFailure).transactions.length);
   console.log('PASS: empty ledger, cent rounding, reload, charts, budgets, categories, templates, backup merge, CSV, edit, delete and restore');
 }
 

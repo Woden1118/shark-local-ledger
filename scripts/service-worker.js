@@ -4,22 +4,67 @@ const CACHE_NAME = CACHE_PREFIX + __CACHE_VERSION__;
 const ASSETS = __PRECACHE_MANIFEST__;
 const APP_ROUTES = new Set(['/', '/charts', '/books', '/settings']);
 const ASSET_PATHS = new Set(ASSETS);
+const APP_ENTRY = ASSETS.find((url) => /\/_expo\/static\/js\/web\/entry-[^/]+\.js$/.test(url));
+const downloads = new Map();
+let repairInFlight;
 
-async function isValidResource(cache, url) {
-  const response = await cache.match(url);
+async function isValidResponse(response, url) {
   if (!response || !response.ok) return false;
   // Never mark the hosting sign-in page as an offline application shell.
   if (url === '/index.html') {
     const html = await response.clone().text();
-    if (!html.includes('<!-- shark-pwa -->') || !html.includes('/manifest.webmanifest')) return false;
+    return html.includes('<!-- shark-pwa -->') && html.includes('/manifest.webmanifest')
+      && (!APP_ENTRY || html.includes(APP_ENTRY));
   }
   // SPA hosts can return index.html with status 200 for an absent font/image.
-  if (url !== '/index.html' && response.headers.get('Content-Type')?.includes('text/html')) return false;
+  if (response.headers.get('Content-Type')?.toLowerCase().includes('text/html')) return false;
   if (url.endsWith('.ttf')) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const bytes = new Uint8Array(await response.clone().arrayBuffer());
     return bytes.length > 4 && bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0;
   }
+  if (/\.(js|css)$/.test(url)) {
+    const text = await response.clone().text();
+    return !!text.trim() && !/^\s*(?:<!doctype\s+html|<html|<head|<body)\b/i.test(text);
+  }
   return true;
+}
+
+async function isValidResource(cache, url) {
+  return isValidResponse(await cache.match(url), url);
+}
+
+async function cachedResource(cache, url) {
+  if (!cache) return;
+  try {
+    const response = await cache.match(url, { ignoreSearch: true });
+    if (await isValidResponse(response, url)) return response;
+  } catch { /* CacheStorage can be unavailable even while the network works. */ }
+}
+
+async function openCache() {
+  try { return await caches.open(CACHE_NAME); } catch { return undefined; }
+}
+
+async function fetchAndCache(url, request, cache) {
+  if (!downloads.has(url)) {
+    const pending = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25000);
+      try {
+        const response = await fetch(request, { signal: controller.signal });
+        if (await isValidResponse(response, url)) {
+          // Only this release's explicit asset list may enter its cache.
+          if (cache && ASSET_PATHS.has(url)) {
+            try { await cache.put(url, response.clone()); } catch { /* Keep online use working if storage is full. */ }
+          }
+        } else if (url !== '/index.html') throw new Error('Invalid offline resource');
+        return response;
+      } finally { clearTimeout(timeout); }
+    })();
+    downloads.set(url, pending);
+    void pending.finally(() => downloads.delete(url)).catch(() => {});
+  }
+  return (await downloads.get(url)).clone();
 }
 
 async function resourcesAreReady(cache) {
@@ -64,9 +109,10 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate' && APP_ROUTES.has(route)) {
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      if (!await isValidResource(cache, '/index.html')) return fetch(request);
-      const response = await cache.match('/index.html');
+      const cache = await openCache();
+      const response = await cachedResource(cache, '/index.html')
+        || await fetchAndCache('/index.html', request, cache);
+      if (!await isValidResponse(response, '/index.html')) return response;
       // Cache API retains the URL list of followed hosting redirects. Safari
       // rejects that response for manual-redirect navigation requests. Rebuild
       // the verified app shell without its network redirect history.
@@ -86,16 +132,22 @@ self.addEventListener('fetch', (event) => {
 
   if (ASSET_PATHS.has(url.pathname) || url.pathname.startsWith('/_expo/') || url.pathname.startsWith('/assets/')) {
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const response = await cache.match(request, { ignoreSearch: true });
+      const cache = await openCache();
+      const response = await cachedResource(cache, url.pathname);
       if (response) return response;
-      for (const key of await caches.keys()) {
-        if (!key.startsWith(CACHE_PREFIX) || key === CACHE_NAME) continue;
-        const oldResponse = await (await caches.open(key)).match(request, { ignoreSearch: true });
-        if (oldResponse) return oldResponse;
+      // Old hashed chunks remain available to another already-open tab. Never
+      // use a previous release's document as this release's application shell.
+      if (!ASSET_PATHS.has(url.pathname)) {
+        try {
+          for (const key of await caches.keys()) {
+            if (!key.startsWith(CACHE_PREFIX) || key === CACHE_NAME) continue;
+            const oldResponse = await cachedResource(await caches.open(key), url.pathname);
+            if (oldResponse) return oldResponse;
+          }
+        } catch { /* An unavailable cache must not block a healthy network. */ }
       }
       // Never cache unknown requests or any bookkeeping data.
-      return fetch(request);
+      return ASSET_PATHS.has(url.pathname) ? fetchAndCache(url.pathname, request, cache) : fetch(request);
     })());
   }
 });
@@ -106,17 +158,26 @@ self.addEventListener('message', (event) => {
   }
   if (['CHECK_OFFLINE', 'REPAIR_OFFLINE'].includes(event.data?.type) && event.ports[0]) {
     event.waitUntil((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      if (event.data.type === 'REPAIR_OFFLINE') {
-        const missing = [];
-        for (const url of ASSETS) {
-          if (!await isValidResource(cache, url)) missing.push(new Request(url, {
-            cache: 'reload', credentials: 'same-origin',
-          }));
+      let ready = false;
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        if (event.data.type === 'REPAIR_OFFLINE') {
+          if (!repairInFlight) {
+            repairInFlight = (async () => {
+              const missing = [];
+              for (const url of ASSETS) if (!await isValidResource(cache, url)) missing.push(url);
+              // Validate each response before replacement, and preserve every
+              // good cached resource when some downloads fail.
+              await Promise.allSettled(missing.map((url) => fetchAndCache(url, new Request(url, {
+                cache: 'reload', credentials: 'same-origin',
+              }), cache)));
+            })().finally(() => { repairInFlight = undefined; });
+          }
+          await repairInFlight;
         }
-        try { await cache.addAll(missing); } catch { /* Preserve resources that still work. */ }
-      }
-      event.ports[0].postMessage({ ready: await resourcesAreReady(cache), version: CACHE_NAME });
+        ready = await resourcesAreReady(cache);
+      } catch { /* Reply with a recoverable status instead of timing out. */ }
+      event.ports[0].postMessage({ ready, version: CACHE_NAME });
     })());
   }
 });

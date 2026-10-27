@@ -14,6 +14,7 @@ import {
   DEFAULT_INCOME_CATEGORIES,
 } from '../constants/categories';
 import { fromCents, parseImportedCents, toCents } from './money';
+import { transactionsCSV } from '../utils/csv';
 
 const STORAGE_KEY = 'shark-bookkeeping:web:v3';
 
@@ -89,9 +90,9 @@ function readState(): WebState {
 }
 
 function saveState(state = readState()) {
-  memoryState = state;
   const storage = getStorage();
   if (storage) storage.setItem(STORAGE_KEY, JSON.stringify(state));
+  memoryState = state;
 }
 
 function toTransaction(item: StoredTransaction): Transaction {
@@ -183,6 +184,10 @@ export function updateTransaction(transaction: Transaction): void {
     updatedAt: Date.now(),
   });
   saveState(state);
+}
+
+export function getAllTransactions(): Transaction[] {
+  return readState().transactions.slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).map(toTransaction);
 }
 
 export function getTransaction(id: string): Transaction | null {
@@ -442,33 +447,7 @@ export function exportToJSON(): string {
 }
 
 export function exportToCSV(): string {
-  const rows = readState()
-    .transactions.slice()
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
-    .map(toTransaction);
-  const header = 'ID,类型,分类,金额,日期,备注,创建时间\n';
-  const body = rows
-    .map((transaction) => {
-      const remark = (transaction.remark || '').replace(/"/g, '""');
-      return (
-        '"' +
-        transaction.id +
-        '","' +
-        (transaction.type === 'expense' ? '支出' : '收入') +
-        '","' +
-        transaction.categoryName +
-        '",' +
-        transaction.amount.toFixed(2) +
-        ',"' +
-        transaction.date +
-        '","' +
-        remark +
-        '",' +
-        transaction.createdAt
-      );
-    })
-    .join('\n');
-  return '\uFEFF' + header + body;
+  return transactionsCSV(getAllTransactions());
 }
 
 function validTransaction(value: any): boolean {
@@ -524,7 +503,7 @@ export function previewImportJSON(jsonString: string): ImportPreview {
 export function importFromJSON(jsonString: string): boolean {
   try {
     const data = JSON.parse(jsonString);
-    const state = readState();
+    const state = JSON.parse(JSON.stringify(readState())) as WebState;
     const categories = Array.isArray(data.categories) ? data.categories : [];
     const transactions = Array.isArray(data.transactions) ? data.transactions : [];
     const templates = Array.isArray(data.templates) ? data.templates : [];
