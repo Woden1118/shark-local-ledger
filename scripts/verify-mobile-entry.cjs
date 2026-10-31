@@ -17,13 +17,17 @@ const context = {
   editingTransaction: null,
   categories: [{ id: 'food', name: '餐饮', icon: 'restaurant-outline', type: 'expense', color: '#FF0', sortOrder: 0 }],
   templates: [],
+  recentTransactions: [],
+  saveTemplateFromTransaction() {},
   triggerHaptic() {},
   closeAddModal() { context.isAddModalVisible = false; },
   addNewTransaction(value) { saved.push(value); },
   setCurrentYearMonth() {},
 };
 const React = {
-  createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+  createElement: (type, props, ...children) => ({ type, props: { ...(props || {}), ...(children.length ? { children: children.length === 1 ? children[0] : children } : {}) }, children }),
+  useRef(initial) { const index=cursor++; return activeInstance[index] ??= { current: initial }; },
+  useMemo(callback) { return callback(); },
   useState(initial) {
     const state = activeInstance;
     const index = cursor++;
@@ -61,6 +65,7 @@ function load(file) {
       if (specifier === 'react-native') return native;
       if (specifier === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaViewWithInsets' };
       if (specifier === '@expo/vector-icons/Ionicons') return 'Icon';
+      if (specifier.endsWith('AppDialog')) return { Alert: { alert() {} } };
       if (specifier.endsWith('BookkeepingContext')) return { useBookkeeping: () => context };
       const target = path.resolve(path.dirname(file), specifier);
       return load(fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts');
@@ -92,6 +97,8 @@ function renderEntry() {
   modal = render('modal', AddTransactionModal);
   while (timers.length) timers.shift()();
   modal = render('modal', AddTransactionModal);
+  const formElement = find(modal, node => node.type?.name === 'TransactionEntryForm');
+  modal.children = [render('form', formElement.type, formElement.props)];
   keypadElement = find(modal, node => node.type?.name === 'SharkKeypad');
   keypad = render(`keypad:${keypadElement.props.key}`, keypadElement.type, keypadElement.props);
 }
@@ -103,16 +110,17 @@ renderEntry();
 assert.equal(modal.props.presentationStyle, 'fullScreen');
 assert.ok(nodes(modal).some(node => node.type === 'SafeAreaViewWithInsets'));
 assert.equal(find(modal, node => node.type === 'KeyboardAvoidingView').props.behavior, 'padding');
+assert.equal(keypadElement.props.categoryName, '请选择分类', 'New entries must ask for a category');
+find(keypad, node => node.type?.name === 'CategoryGrid').props.onSelectCategory(context.categories[0]); renderEntry();
 press('数字 1'); press('数字 2');
 find(keypad, node => node.props.accessibilityLabel === '备注').props.onChangeText('旋转屏幕保留草稿');
 renderEntry();
 const initialKey = keypadElement.props.key;
-const body = () => find(modal, node => node.type === 'ScrollView' && typeof node.props.onLayout === 'function');
-body().props.onLayout({ nativeEvent: { layout: { height: 300 } } });
+assert.equal(find(keypad, node => node.type?.name === 'CategoryGrid').props.scrollEnabled, true);
+assert.ok(nodes(keypad).some(node => node.props.testID === 'amount-keypad'));
+assert.ok(nodes(keypad).some(node => node.props.accessibilityLabel === '保存并继续记账'), 'Save controls are separate from the numeric pad');
 renderEntry();
-assert.equal(body().props.scrollEnabled, true, 'Short/landscape viewport must allow scrolling to the save key');
-assert.equal(find(modal, node => node.type?.name === 'CategoryGrid').props.scrollEnabled, false);
-assert.equal(keypadElement.props.key, initialKey, 'Height changes must not remount the keypad');
+assert.equal(keypadElement.props.key, initialKey, 'Rerenders must not remount the amount draft');
 const dateLabel = find(keypad, node => String(node.props.accessibilityLabel).startsWith('记账日期 ')).props.accessibilityLabel;
 press(dateLabel);
 assert.ok(dismissed > 0);
@@ -122,20 +130,18 @@ assert.equal(context.isAddModalVisible, true, 'Back/Escape should close the cale
 assert.ok(!nodes(modal).some(node => node.type?.name === 'TransactionDatePicker'));
 press(dateLabel);
 const picker = find(modal, node => node.type?.name === 'TransactionDatePicker');
-assert.ok(!nodes(body()).includes(picker), 'Calendar must be outside the scrolling keypad and constrained by the modal content');
+assert.ok(!nodes(keypad).includes(picker), 'Calendar must be outside the amount form and constrained by the modal content');
 const calendar = render('calendar', picker.type, picker.props);
 assert.equal(calendar.props.style.top, 0);
 assert.equal(calendar.props.style.bottom, 0);
 find(calendar, node => node.props.accessibilityLabel === '选择昨天').props.onPress();
 renderEntry();
 const selectedDate = keypadElement.props.date;
-body().props.onLayout({ nativeEvent: { layout: { height: 700 } } });
 renderEntry();
-assert.equal(body().props.scrollEnabled, false);
-assert.equal(find(modal, node => node.type?.name === 'CategoryGrid').props.scrollEnabled, true);
+assert.equal(find(keypad, node => node.type?.name === 'CategoryGrid').props.scrollEnabled, true);
 assert.equal(keypadElement.props.key, initialKey);
 const remark = find(keypad, node => node.props.accessibilityLabel === '备注');
-assert.equal(remark.props.style.fontSize, 16, 'Avoid Safari input zoom from text smaller than 16px');
+assert.equal(Object.assign({}, ...[remark.props.style].flat()).fontSize, 16, 'Avoid Safari input zoom from text smaller than 16px');
 assert.equal(remark.props.value, '旋转屏幕保留草稿');
 remark.props.onSubmitEditing();
 assert.ok(dismissed > 1);
@@ -144,4 +150,64 @@ assert.equal(saved.length, 1);
 assert.equal(saved[0].amount, 12);
 assert.equal(saved[0].remark, '旋转屏幕保留草稿');
 assert.equal(saved[0].date, selectedDate);
-console.log('PASS: full-screen safe-area modal, compact scrolling, external calendar, and amount/remark/date retained across height changes');
+console.log('PASS: full-screen safe-area modal, scrollable categories, fixed save area, external calendar, and preserved draft');
+
+// Reuse from INSIDE the entry form, preserving an explicitly chosen date.
+const original = { id: 'old-income', createdAt: 123, updatedAt: 456, amount: 88.25, type: 'income', categoryId: 'gift', categoryName: '礼金', categoryIcon: 'gift-outline', categoryColor: '#0F0', remark: '复用收入', date: '2024-02-29' };
+const snapshot = JSON.stringify(original);
+context.recentTransactions = [original];
+context.isAddModalVisible = true;
+context.editTransaction = () => { throw new Error('Reusing must not edit the original'); };
+instances.clear(); renderEntry();
+const today = keypadElement.props.date;
+find(modal, node => node.props.accessibilityLabel === '收入').props.onPress(); renderEntry();
+find(modal, node => node.props.accessibilityLabel === '记账最近').props.onPress(); renderEntry();
+find(modal, node => node.type?.name === 'EntryReuseList').props.onSelect(original, original.id); renderEntry();
+assert.equal(keypadElement.props.initialAmount, 88.25);
+assert.equal(keypadElement.props.initialRemark, '复用收入');
+assert.equal(keypadElement.props.date, today);
+assert.equal(saved.length, 1, 'Selecting reuse must not save immediately');
+find(keypad, node => node.props.accessibilityLabel === '保存账单').props.onPress();
+assert.equal(saved.at(-1).type, 'income');
+assert.equal(saved.at(-1).categoryId, 'gift', 'A removed category remains available for reuse');
+assert.equal(saved.at(-1).amount, 88.25);
+assert.ok(!('id' in saved.at(-1)));
+assert.equal(JSON.stringify(original), snapshot);
+
+context.editingTransaction = original;
+context.isAddModalVisible = true;
+context.templates = [{ id: 'empty-note', name: '无备注', amount: 20, type: 'income', categoryId: 'gift', categoryName: '礼金', categoryIcon: 'gift-outline', categoryColor: '#0F0', remark: '', createdAt: 100 }];
+instances.clear(); renderEntry();
+const beforeTemplateKey = keypadElement.props.key;
+find(modal, node => node.props.accessibilityLabel === '记账常用').props.onPress(); renderEntry();
+find(modal, node => node.type?.name === 'EntryReuseList').props.onSelect(context.templates[0], 'empty-note'); renderEntry();
+assert.notEqual(keypadElement.props.key, beforeTemplateKey);
+assert.equal(keypadElement.props.initialAmount, 20);
+assert.equal(find(keypad, node => node.props.accessibilityLabel === '备注').props.value, '');
+assert.equal(keypadElement.props.date, original.date, 'Template selection must preserve the editing date');
+
+// Text suggestions change only the note; focus hides the numeric keypad.
+find(keypad, node => node.props.accessibilityLabel === '备注').props.onFocus(); renderEntry();
+assert.ok(!nodes(keypad).some(node => node.props.testID === 'amount-keypad'));
+assert.ok(nodes(keypad).some(node => node.props.accessibilityLabel === '保存账单'), 'Save remains reachable while writing a note');
+assert.ok(nodes(keypad).some(node => node.props.accessibilityLabel === '保存并继续记账'));
+find(keypad, node => node.props.accessibilityLabel === '使用备注 复用收入').props.onPress(); renderEntry();
+assert.equal(find(keypad, node => node.props.accessibilityLabel === '备注').props.value, '复用收入');
+assert.ok(nodes(keypad).some(node => node.props.testID === 'amount-keypad'));
+assert.equal(find(keypad, node => node.props.testID === 'entry-amount').children[0], '20');
+console.log('PASS: in-form recent/template reuse, no immediate save, original identity/date preserved, empty note, and note-only suggestions with keyboard switching');
+
+// A failed write keeps the form and edited note available for retry.
+context.editingTransaction = null; context.isAddModalVisible = true;
+const previousAdd = context.addNewTransaction;
+context.addNewTransaction = () => { throw new Error('Storage unavailable'); };
+instances.clear(); renderEntry();
+press('数字 5');
+find(keypad, node => node.type?.name === 'CategoryGrid').props.onSelectCategory(context.categories[0]); renderEntry();
+find(keypad, node => node.props.accessibilityLabel === '备注').props.onChangeText('保存失败仍保留'); renderEntry();
+find(keypad, node => node.props.accessibilityLabel === '保存账单').props.onPress(); renderEntry();
+assert.equal(context.isAddModalVisible, true);
+assert.ok(nodes(keypad).some(node => node.props.accessibilityRole === 'alert'));
+assert.equal(find(keypad, node => node.props.accessibilityLabel === '备注').props.value, '保存失败仍保留');
+context.addNewTransaction = previousAdd;
+console.log('PASS: write failure preserves the editable draft and reports the error');

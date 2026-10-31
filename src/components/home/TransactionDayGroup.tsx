@@ -6,9 +6,11 @@ import { TransactionItem } from './TransactionItem';
 
 interface TransactionDayGroupProps {
   group: DayGroup;
+  openSwipeId: string | null;
+  onSwipeChange: (id: string | null) => void;
 }
 
-export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group }) => {
+export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group, openSwipeId, onSwipeChange }) => {
   return (
     <View style={styles.groupContainer}>
       {/* Group Header */}
@@ -35,7 +37,7 @@ export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group 
       {/* Item Rows */}
       <View style={styles.itemsWrapper}>
         {group.transactions.map((tx) => (
-          <TransactionItem key={tx.id} transaction={tx} />
+          <TransactionItem key={tx.id} transaction={tx} open={openSwipeId === tx.id} onOpenChange={open => onSwipeChange(open ? tx.id : null)} />
         ))}
       </View>
     </View>

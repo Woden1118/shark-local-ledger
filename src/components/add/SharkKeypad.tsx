@@ -1,416 +1,220 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Keyboard,
-} from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, ScrollView } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { localDateString } from '../../utils/calendar';
+import { matchRemarks } from '../../utils/entryReuse';
+import { calculateAmount, pressAmountKey } from '../../utils/amountEntry';
 
 interface SharkKeypadProps {
   initialAmount?: number;
   initialRemark?: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   onOpenDatePicker: () => void;
-  onSave: (amount: number, remark: string, date: string) => void;
+  onSave: (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean) => boolean;
+  categoryName?: string;
+  categoryIcon?: string;
+  remarkCandidates?: string[];
+  onRemarkEditingChange?: (editing: boolean) => void;
+  isEditing?: boolean;
+  notice?: string;
+  saveError?: string;
+  children?: React.ReactNode;
 }
 
 export const SharkKeypad: React.FC<SharkKeypadProps> = ({
-  initialAmount,
-  initialRemark = '',
-  date,
-  onOpenDatePicker,
-  onSave,
+  initialAmount, initialRemark = '', date, onOpenDatePicker, onSave,
+  categoryName = '请选择分类', categoryIcon = 'pricetag-outline', remarkCandidates = [],
+  onRemarkEditingChange, isEditing = false, notice = '', saveError = '', children,
 }) => {
   const { triggerHaptic } = useBookkeeping();
-
-  const getTodayStr = () => {
-    return localDateString();
-  };
-
-  const getYestStr = () => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return localDateString(d);
-  };
-
-  const [remark, setRemark] = useState<string>(initialRemark);
+  const remarkInput = useRef<TextInput>(null);
+  const submitLocked = useRef(false);
+  const [remarkEditing, setRemarkEditing] = useState(false);
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [remark, setRemark] = useState(initialRemark);
   const [amountError, setAmountError] = useState('');
-  const [expression, setExpression] = useState<string>(
-    initialAmount && initialAmount > 0 ? initialAmount.toString() : '0'
-  );
+  const [expression, setExpression] = useState(initialAmount && initialAmount > 0 ? initialAmount.toString() : '0');
+  const result = calculateAmount(expression);
+  const hasOperator = /[+-]/.test(expression);
+  const dateLabel = (() => {
+    if (date === localDateString()) return '今天';
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (date === localDateString(yesterday)) return '昨天';
+    return date.replace(/-/g, '/');
+  })();
 
-  // Quick date label
-  const getDateLabel = () => {
-    const today = getTodayStr();
-    const yest = getYestStr();
-    if (date === today) return '今天';
-    if (date === yest) return '昨天';
-    const parts = date.split('-');
-    return `${parts[0]}/${parts[1]}/${parts[2]}`;
-  };
-
-  // Check if expression has operator
-  const hasOperator = expression.includes('+') || (expression.length > 1 && expression.slice(1).includes('-'));
-
-  // Calculate expression value
-  const evaluateExpression = (expr: string): number => {
-    try {
-      // Clean up trailing operators
-      let clean = expr.trim();
-      if (clean.endsWith('+') || clean.endsWith('-')) {
-        clean = clean.slice(0, -1);
-      }
-      if (!clean) return 0;
-
-      // Safely evaluate simple + and -
-      // Tokenize
-      const tokens: string[] = [];
-      let currentNumber = '';
-
-      for (let i = 0; i < clean.length; i++) {
-        const char = clean[i];
-        if ((char === '+' || char === '-') && i > 0 && currentNumber !== '') {
-          tokens.push(currentNumber);
-          tokens.push(char);
-          currentNumber = '';
-        } else {
-          currentNumber += char;
-        }
-      }
-      if (currentNumber !== '') {
-        tokens.push(currentNumber);
-      }
-
-      if (tokens.length === 0) return 0;
-      let total = parseFloat(tokens[0]) || 0;
-
-      for (let i = 1; i < tokens.length; i += 2) {
-        const op = tokens[i];
-        const nextVal = parseFloat(tokens[i + 1]) || 0;
-        if (op === '+') {
-          total += nextVal;
-        } else if (op === '-') {
-          total -= nextVal;
-        }
-      }
-
-      return Math.max(0, Math.round(total * 100) / 100);
-    } catch {
-      return 0;
-    }
-  };
-
-  const handleKeyPress = (key: string) => {
-    setAmountError('');
-    triggerHaptic('impact');
-
-    if (key === '⌫') {
-      if (expression.length <= 1) {
-        setExpression('0');
-      } else {
-        setExpression((prev) => prev.slice(0, -1));
-      }
-      return;
-    }
-
-    if (key === '+' || key === '-') {
-      // If already ends with an operator, replace it
-      if (expression.endsWith('+') || expression.endsWith('-')) {
-        setExpression((prev) => prev.slice(0, -1) + key);
-        return;
-      }
-      // If there's already an active calculation, compute first then append
-      if (hasOperator) {
-        const result = evaluateExpression(expression);
-        if (!Number.isFinite(result) || !Number.isSafeInteger(Math.round(result * 100))) {
-          setAmountError('金额过大，请减少金额后重试');
-          triggerHaptic('warning');
-          return;
-        }
-        setExpression(result.toString() + key);
-        return;
-      }
-      setExpression((prev) => prev + key);
-      return;
-    }
-
-    if (key === '.') {
-      // Find current active number segment
-      const lastPlus = expression.lastIndexOf('+');
-      const lastMinus = expression.lastIndexOf('-');
-      const splitIdx = Math.max(lastPlus, lastMinus);
-      const activeSeg = splitIdx >= 0 ? expression.slice(splitIdx + 1) : expression;
-
-      if (!activeSeg.includes('.')) {
-        setExpression((prev) => prev + '.');
-      }
-      return;
-    }
-
-    // Number keys 0 - 9
-    const lastPlus = expression.lastIndexOf('+');
-    const lastMinus = expression.lastIndexOf('-');
-    const splitIdx = Math.max(lastPlus, lastMinus);
-    const activeSeg = splitIdx >= 0 ? expression.slice(splitIdx + 1) : expression;
-
-    // Check decimal places limit to 2
-    if (activeSeg.includes('.')) {
-      const decimals = activeSeg.split('.')[1];
-      if (decimals && decimals.length >= 2) {
-        return; // already has 2 decimals
-      }
-    }
-
-    if (expression === '0') {
-      setExpression(key);
-    } else {
-      setExpression((prev) => prev + key);
-    }
-  };
-
-  const handleCompleteOrEqual = () => {
-    if (hasOperator) {
-      triggerHaptic('impact');
-      const calculated = evaluateExpression(expression);
-      if (!Number.isFinite(calculated) || !Number.isSafeInteger(Math.round(calculated * 100))) {
-        setAmountError('金额过大，请减少金额后重试');
-        triggerHaptic('warning');
-        return;
-      }
-      setExpression(calculated.toString());
-    } else {
-      const finalAmount = evaluateExpression(expression);
-      if (!Number.isFinite(finalAmount) || finalAmount <= 0 || !Number.isSafeInteger(Math.round(finalAmount * 100))) {
-        setAmountError('请输入有效且大于 0 的金额');
-        triggerHaptic('warning');
-        return;
-      }
-      triggerHaptic('success');
-      onSave(finalAmount, remark.trim(), date);
-    }
-  };
-
-  const openDatePicker = () => {
-    triggerHaptic('selection');
+  const finishRemark = () => {
+    remarkInput.current?.blur();
     Keyboard.dismiss();
+    setRemarkEditing(false);
+    onRemarkEditingChange?.(false);
+  };
+  const handleKeyPress = (key: string) => {
+    finishRemark();
+    const next = pressAmountKey(expression, key);
+    setExpression(next.expression);
+    setAmountError(next.error);
+    if (next.expression !== expression) submitLocked.current = false;
+    triggerHaptic(next.error ? 'warning' : 'impact');
+  };
+  const handleSave = (continueEntry: boolean) => {
+    if (submitLocked.current) return;
+    if (result.cents === null || result.cents <= 0) {
+      setAmountError(result.error || '请输入大于 0 的金额');
+      triggerHaptic('warning');
+      return;
+    }
+    finishRemark();
+    submitLocked.current = true;
+    const saved = onSave(result.cents / 100, remark.trim(), date, saveAsTemplate, continueEntry);
+    if (!saved) {
+      submitLocked.current = false;
+      return;
+    }
+    if (continueEntry) {
+      setExpression('0');
+      setRemark('');
+      setSaveAsTemplate(false);
+      setAmountError('');
+      // Keep the guard until the next amount key or a reuse selection changes the draft.
+    }
+  };
+  const openDatePicker = () => {
+    finishRemark();
+    triggerHaptic('selection');
     onOpenDatePicker();
   };
+  const suggestions = remarkEditing ? matchRemarks(remarkCandidates, remark) : [];
+  const keyRows = [
+    ['7', '8', '9', '⌫'],
+    ['4', '5', '6', '+'],
+    ['1', '2', '3', '-'],
+    ['清除', '0', '.', '='],
+  ];
 
-  return (
-    <View style={styles.keypadWrapper}>
-      {/* Top Bar: Remark input & Display Amount */}
-      <View style={styles.topBar}>
-        <View style={styles.remarkInputWrapper}>
-          <Ionicons name="create-outline" size={16} color={Colors.textSecondary} />
-          <TextInput
-            style={styles.remarkInput}
-            placeholder="添加备注..."
-            placeholderTextColor={Colors.textPlaceholder}
-            value={remark}
-            onChangeText={setRemark}
-            maxLength={30}
-            accessibilityLabel="备注"
-            returnKeyType="done"
-            onSubmitEditing={Keyboard.dismiss}
-          />
-        </View>
-
-        <View style={styles.amountDisplay}>
-          <Text style={styles.currencySign}>¥</Text>
-          <Text style={styles.amountValueText} numberOfLines={1} adjustsFontSizeToFit>
-            {expression}
-          </Text>
-        </View>
+  return <View style={styles.surface}>
+    <View style={styles.amountPanel}>
+      <View style={styles.amountHeading}>
+        <Text style={styles.amountLabel}>金额</Text>
+        <TouchableOpacity style={styles.dateButton} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={`记账日期 ${date}，打开日历`}>
+          <Ionicons name="calendar-outline" size={16} color={Colors.textRegular} />
+          <Text style={styles.dateText}>{dateLabel}</Text>
+          <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
+        </TouchableOpacity>
       </View>
-
-      {amountError ? <Text accessibilityRole="alert" style={styles.error}>{amountError}</Text> : null}
-      {/* 4x4 Keypad Grid */}
-      <View style={styles.keysGrid}>
-        {/* Row 1 */}
-        <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('7')} accessibilityRole="button" accessibilityLabel="数字 7">
-            <Text style={styles.numKeyText}>7</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('8')} accessibilityRole="button" accessibilityLabel="数字 8">
-            <Text style={styles.numKeyText}>8</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('9')} accessibilityRole="button" accessibilityLabel="数字 9">
-            <Text style={styles.numKeyText}>9</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.dateKeyBtn]} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={`记账日期 ${date}，打开日历`}>
-            <Ionicons name="calendar-outline" size={16} color={Colors.textDark} />
-            <Text style={styles.dateKeyText} numberOfLines={1} adjustsFontSizeToFit>{getDateLabel()}</Text>
-          </TouchableOpacity>
+      <View style={styles.amountLine}>
+        <Text style={styles.currency}>¥</Text>
+        <Text testID="entry-amount" style={styles.amountValue} numberOfLines={1} adjustsFontSizeToFit>{expression}</Text>
+      </View>
+      {hasOperator && result.cents !== null ? <Text style={styles.calculation} accessibilityLiveRegion="polite">合计 ¥{(result.cents / 100).toFixed(2)}</Text> : null}
+      <View style={styles.metaRow}>
+        <View style={styles.categorySummary}>
+          <View style={styles.categoryIcon}><Ionicons name={categoryIcon as any} size={17} color={Colors.textDark} /></View>
+          <Text style={styles.categoryName} numberOfLines={1}>{categoryName}</Text>
         </View>
-
-        {/* Row 2 */}
-        <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('4')} accessibilityRole="button" accessibilityLabel="数字 4">
-            <Text style={styles.numKeyText}>4</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('5')} accessibilityRole="button" accessibilityLabel="数字 5">
-            <Text style={styles.numKeyText}>5</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('6')} accessibilityRole="button" accessibilityLabel="数字 6">
-            <Text style={styles.numKeyText}>6</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.operatorKeyBtn]} onPress={() => handleKeyPress('+')} accessibilityRole="button" accessibilityLabel="加号">
-            <Text style={styles.operatorText}>+</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Row 3 */}
-        <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('1')} accessibilityRole="button" accessibilityLabel="数字 1">
-            <Text style={styles.numKeyText}>1</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('2')} accessibilityRole="button" accessibilityLabel="数字 2">
-            <Text style={styles.numKeyText}>2</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('3')} accessibilityRole="button" accessibilityLabel="数字 3">
-            <Text style={styles.numKeyText}>3</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.keyBtn, styles.operatorKeyBtn]} onPress={() => handleKeyPress('-')} accessibilityRole="button" accessibilityLabel="减号">
-            <Text style={styles.operatorText}>-</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Row 4 */}
-        <View style={styles.keyRow}>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('.')} accessibilityRole="button" accessibilityLabel="小数点">
-            <Text style={styles.numKeyText}>.</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('0')} accessibilityRole="button" accessibilityLabel="数字 0">
-            <Text style={styles.numKeyText}>0</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.keyBtn} onPress={() => handleKeyPress('⌫')} accessibilityRole="button" accessibilityLabel="删除一位">
-            <Ionicons name="backspace-outline" size={24} color={Colors.textDark} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.keyBtn, styles.actionDoneBtn]}
-            onPress={handleCompleteOrEqual}
-            accessibilityRole="button"
-            accessibilityLabel={hasOperator ? '计算结果' : '保存账单'}
-          >
-            <Text style={styles.actionDoneText}>
-              {hasOperator ? '=' : '完成'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity style={styles.templateToggle} onPress={() => setSaveAsTemplate(value => !value)}
+          accessibilityRole="checkbox" accessibilityLabel="存为常用" accessibilityState={{ checked: saveAsTemplate }}>
+          <Ionicons name={saveAsTemplate ? 'bookmark' : 'bookmark-outline'} size={17} color={saveAsTemplate ? '#987200' : Colors.textSecondary} />
+          <Text style={styles.templateText}>存为常用</Text>
+        </TouchableOpacity>
+      </View>
+      <View style={[styles.remarkFrame, remarkEditing && styles.remarkFocused]}>
+        <Ionicons name="create-outline" size={17} color={Colors.textSecondary} />
+        <TextInput ref={remarkInput} testID="entry-remark-input"
+          style={[styles.remarkInput, remarkEditing && styles.remarkInputExpanded]}
+          placeholder="添加备注（选填）" placeholderTextColor="#94999F"
+          selectionColor="#D8AB16" underlineColorAndroid="transparent"
+          value={remark} onChangeText={setRemark} maxLength={120}
+          multiline numberOfLines={2} submitBehavior="blurAndSubmit" accessibilityLabel="备注" returnKeyType="done"
+          onFocus={() => { setRemarkEditing(true); onRemarkEditingChange?.(true); }}
+          onSubmitEditing={finishRemark} />
+        {remark ? <TouchableOpacity style={styles.clearRemark} onPress={() => { setRemark(''); remarkInput.current?.focus(); }}
+          accessibilityRole="button" accessibilityLabel="清空备注"><Ionicons name="close-circle" size={19} color="#A0A5AC" /></TouchableOpacity> : null}
       </View>
     </View>
-  );
+
+    {remarkEditing ? <View style={styles.remarkSpace}>
+      <View style={styles.remarkHeader}>
+        <Text style={styles.remarkTitle}>备注 · 选填</Text>
+        <TouchableOpacity style={styles.finishRemark} onPress={finishRemark} accessibilityRole="button" accessibilityLabel="完成备注"><Text style={styles.finishText}>完成</Text></TouchableOpacity>
+      </View>
+      {suggestions.length ? <>
+        <Text style={styles.suggestionsLabel}>可用的历史备注</Text>
+        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestions}>
+          {suggestions.map(note => <TouchableOpacity key={note} style={styles.suggestionChip}
+            onPress={() => { setRemark(note); finishRemark(); triggerHaptic('selection'); }}
+            accessibilityRole="button" accessibilityLabel={`使用备注 ${note}`}><Text style={styles.suggestionText} numberOfLines={1}>{note}</Text></TouchableOpacity>)}
+        </ScrollView>
+      </> : null}
+      <Text style={styles.characterCount}>{remark.length} / 120</Text>
+    </View> : <>
+      <View style={styles.selectorSlot}>{children}</View>
+      <View style={styles.keysGrid} testID="amount-keypad">
+        {keyRows.map((row, index) => <View key={index} style={styles.keyRow}>
+          {row.map(key => <TouchableOpacity key={key} style={[styles.keyBtn, ['+', '-', '⌫', '清除', '='].includes(key) && styles.functionKey, key === '=' && styles.equalKey]}
+            onPress={() => handleKeyPress(key)} accessibilityRole="button"
+            accessibilityLabel={key === '⌫' ? '删除一位' : key === '清除' ? '清除金额' : key === '=' ? '计算结果' : key === '+' ? '加号' : key === '-' ? '减号' : key === '.' ? '小数点' : `数字 ${key}`}>
+            {key === '⌫' ? <Ionicons name="backspace-outline" size={23} color={Colors.textDark} /> : <Text style={[styles.keyText, key === '=' && styles.equalText]}>{key === '清除' ? 'C' : key}</Text>}
+          </TouchableOpacity>)}
+        </View>)}
+      </View>
+    </>}
+    {amountError || saveError ? <Text accessibilityRole="alert" style={styles.error}>{amountError || saveError}</Text> : notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
+    <View style={styles.actions}>
+      {!isEditing ? <TouchableOpacity style={styles.continueButton} onPress={() => handleSave(true)}
+        accessibilityRole="button" accessibilityLabel="保存并继续记账"><Text style={styles.continueText}>保存再记</Text></TouchableOpacity> : null}
+      <TouchableOpacity style={styles.saveButton} onPress={() => handleSave(false)}
+        accessibilityRole="button" accessibilityLabel="保存账单"><Text style={styles.saveText}>{isEditing ? '保存修改' : '保存'}</Text></TouchableOpacity>
+    </View>
+  </View>;
 };
 
 const styles = StyleSheet.create({
-  error: { color: '#B42318', paddingHorizontal: 16, paddingVertical: 4, fontSize: 13 },
-  keypadWrapper: {
-    flexShrink: 0,
-    backgroundColor: '#F8F9FA',
-    borderTopWidth: 1,
-    borderTopColor: '#EBEBEB',
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#EEEEEE',
-  },
-  remarkInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-    marginRight: 12,
-  },
-  remarkInput: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 16,
-    color: Colors.textDark,
-    marginLeft: 6,
-    paddingVertical: 4,
-  },
-  amountDisplay: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    maxWidth: '55%',
-    minWidth: 0,
-  },
-  currencySign: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textDark,
-    marginRight: 4,
-  },
-  amountValueText: {
-    flexShrink: 1,
-    fontSize: 26,
-    fontWeight: '800',
-    color: Colors.textDark,
-  },
-  keysGrid: {
-    padding: 8,
-    gap: 6,
-  },
-  keyRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  keyBtn: {
-    flex: 1,
-    height: 54,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 1,
-    elevation: 1,
-  },
-  numKeyText: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: Colors.textDark,
-  },
-  dateKeyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F0F2F5',
-  },
-  dateKeyText: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.textDark,
-  },
-  operatorKeyBtn: {
-    backgroundColor: '#F0F2F5',
-  },
-  operatorText: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: Colors.textDark,
-  },
-  actionDoneBtn: {
-    backgroundColor: Colors.primaryYellow,
-  },
-  actionDoneText: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: Colors.textDark,
-  },
+  surface: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF' },
+  amountPanel: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F1F1' },
+  amountHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
+  amountLabel: { fontSize: 13, color: Colors.textSecondary },
+  dateButton: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: '#F5F5F2' },
+  dateText: { fontSize: 13, color: Colors.textRegular, fontWeight: '500' },
+  amountLine: { flexDirection: 'row', alignItems: 'baseline', minHeight: 54, overflow: 'hidden' },
+  currency: { fontSize: 24, fontWeight: '600', color: Colors.textDark, marginRight: 8 },
+  amountValue: { flex: 1, minWidth: 0, fontSize: 40, lineHeight: 52, fontWeight: '700', color: Colors.textDark, fontVariant: ['tabular-nums'] },
+  calculation: { fontSize: 12, color: '#856600', textAlign: 'right', marginTop: -4 },
+  metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 38, gap: 8 },
+  categorySummary: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 },
+  categoryIcon: { width: 27, height: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: '#FFF4BF' },
+  categoryName: { flexShrink: 1, color: Colors.textRegular, fontSize: 13 },
+  templateToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 5 },
+  templateText: { fontSize: 12, color: Colors.textSecondary },
+  remarkFrame: { flexDirection: 'row', alignItems: 'center', minHeight: 42, paddingLeft: 12, borderRadius: 10, backgroundColor: '#F6F7F8', borderWidth: 1, borderColor: '#F6F7F8' },
+  remarkFocused: { alignItems: 'flex-start', backgroundColor: '#FFFDF3', borderColor: '#EAD78A', paddingTop: 12 },
+  remarkInput: { flex: 1, minWidth: 0, fontSize: 16, color: Colors.textDark, height: 40, paddingHorizontal: 10, paddingVertical: 7, borderWidth: 0 },
+  remarkInputExpanded: { height: 86, paddingTop: 0, textAlignVertical: 'top' },
+  clearRemark: { width: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  selectorSlot: { flex: 1, minHeight: 0 },
+  keysGrid: { padding: 6, gap: 4, backgroundColor: '#F2F3F4', flexShrink: 0 },
+  keyRow: { flexDirection: 'row', gap: 4 },
+  keyBtn: { flex: 1, height: 47, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: '#FFFFFF' },
+  functionKey: { backgroundColor: '#E8EBEE' }, equalKey: { backgroundColor: '#FFF2AF' },
+  keyText: { fontSize: 22, fontWeight: '500', color: Colors.textDark }, equalText: { fontWeight: '700' },
+  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 7, borderTopWidth: 1, borderTopColor: '#ECECEC', backgroundColor: '#FFFFFF', flexShrink: 0 },
+  continueButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F4F1', borderRadius: 12 },
+  continueText: { color: Colors.textDark, fontSize: 15, fontWeight: '600' },
+  saveButton: { flex: 1.25, minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primaryYellow, borderRadius: 12 },
+  saveText: { color: Colors.textDark, fontSize: 16, fontWeight: '700' },
+  error: { backgroundColor: '#FFF1F0', color: '#B42318', fontSize: 12, paddingHorizontal: 14, paddingVertical: 5 },
+  notice: { backgroundColor: '#FFFBE6', color: '#7B6200', fontSize: 12, paddingHorizontal: 14, paddingVertical: 5 },
+  remarkSpace: { flex: 1, minHeight: 0, paddingHorizontal: 18 },
+  remarkHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
+  remarkTitle: { fontSize: 14, color: Colors.textSecondary },
+  finishRemark: { minHeight: 40, minWidth: 70, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#FFF2AF' },
+  finishText: { fontSize: 14, fontWeight: '600', color: Colors.textDark },
+  suggestionsLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 6 },
+  suggestions: { gap: 6, paddingVertical: 8 },
+  suggestionChip: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#F3F4F6', maxWidth: 160 },
+  suggestionText: { fontSize: 13, color: Colors.textRegular },
+  characterCount: { textAlign: 'right', fontSize: 11, color: Colors.textSecondary },
 });

@@ -191,7 +191,7 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>常用模板</Text>
           {templates.length === 0 ? (
-            <Text style={styles.emptySectionText}>在流水详情里选择“存为常用”，以后可以一键复用。</Text>
+            <Text style={styles.emptySectionText}>记账时勾选“存为常用”，下次在记账面板选择“常用”即可带入。</Text>
           ) : (
             templates.map((template, index) => (
               <View key={template.id} style={[styles.templateRow, index === templates.length - 1 && styles.lastRow]}>

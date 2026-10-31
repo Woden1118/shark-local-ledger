@@ -7,6 +7,7 @@ const ts = require('typescript');
 let state = [], cursor = 0, saved = [], selectedDate = '2024-02-29', pickerOpened = false;
 const React = {
   createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+  useRef: initial => { const i=cursor++; return state[i] ??= { current: initial }; },
   useState: (initial) => {
     const index = cursor++;
     if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
@@ -38,9 +39,10 @@ const { SharkKeypad } = load(path.resolve(__dirname, '../src/components/add/Shar
 let tree;
 function render() {
   cursor = 0;
-  tree = SharkKeypad({ date: selectedDate, onOpenDatePicker: () => { pickerOpened = true; }, onSave: (...args) => saved.push(args) });
+  tree = SharkKeypad({ date: selectedDate, onOpenDatePicker: () => { pickerOpened = true; }, onSave: (...args) => { saved.push(args); return true; } });
 }
-function nodes(node = tree) {
+function nodes(node) {
+  if (arguments.length === 0) node = tree;
   if (!node || typeof node !== 'object') return [];
   if (Array.isArray(node)) return node.flatMap(child => nodes(child));
   return [node, ...nodes(node.children)];
@@ -59,13 +61,19 @@ click(`记账日期 ${selectedDate}，打开日历`);
 assert.ok(pickerOpened, 'Date control must open the calendar in the transaction modal');
 selectedDate = '2025-01-01'; render();
 click('保存账单');
-assert.deepEqual(saved[0], [12, '', '2025-01-01'], 'Selecting a calendar date must preserve the amount');
+assert.deepEqual(saved[0], [12, '', '2025-01-01', false, false], 'Selecting a calendar date must preserve the amount');
+click('保存账单');
+assert.equal(saved.length, 1, 'A second save press must not create a duplicate');
 state = []; saved = []; render();
-for (const digit of '10000000000000000000000') click(`数字 ${digit}`);
+for (const digit of '99999999999999999999999') click(`数字 ${digit}`);
 click('加号'); click('数字 1'); click('计算结果'); click('计算结果');
 assert.ok(nodes().some(node => node.props?.accessibilityRole === 'alert'));
 assert.equal(saved.length, 0, 'Oversized calculation must never become a scientific-notation operand and save the wrong amount');
 assert.ok(!JSON.stringify(tree).includes('1e+22'));
-click('加号');
-assert.ok(nodes().some(node => node.props?.accessibilityRole === 'alert'), 'Chained calculation must reject oversized results too');
-console.log('PASS: visible invalid-amount feedback, calendar date persistence, preserved amount and oversized calculation rejection');
+click('保存账单');
+assert.equal(saved.length, 0);
+state = []; saved = []; render();
+click('数字 0'); click('小数点'); click('数字 1'); click('加号'); click('数字 0'); click('小数点'); click('数字 2');
+click('保存账单');
+assert.equal(saved[0][0], 0.3, 'Decimal arithmetic must be exact to the cent');
+console.log('PASS: invalid amount, calendar preservation, exact cents, oversized input and duplicate submit guard');

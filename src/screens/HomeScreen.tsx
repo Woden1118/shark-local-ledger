@@ -17,7 +17,8 @@ import { TransactionType } from '../types';
 interface HomeScreenProps { onOpenSettings: () => void; }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
-  const { refreshData, openAddModal, currentYear, currentMonth, monthlySummary, budget, dataVersion } = useBookkeeping();
+  const { refreshData, openAddModal, currentYear, currentMonth, monthlySummary, budget, dataVersion, saveFeedback, dismissSaveFeedback } = useBookkeeping();
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [isMonthPickerVisible, setIsMonthPickerVisible] = useState(false);
   const [isBudgetModalVisible, setIsBudgetModalVisible] = useState(false);
@@ -42,7 +43,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
   return (
     <View style={styles.container}>
       <SafeAreaView edges={['left', 'right']} style={styles.scroll}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" onScrollBeginDrag={() => setOpenSwipeId(null)}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => {
             setRefreshing(true); refreshData(); setTimeout(() => setRefreshing(false), 200);
           }} tintColor={Colors.primaryYellowDark} />}>
@@ -50,6 +51,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
             onOpenBudgetModal={() => setIsBudgetModalVisible(true)} onOpenExportModal={onOpenSettings}
             onOpenBooks={() => router.push('/books')} onOpenCharts={() => router.push('/charts')} />
           <PwaInstallHint />
+          {saveFeedback ? <View style={styles.savedNotice} accessibilityLiveRegion="polite">
+            <Ionicons name="checkmark-circle" size={20} color="#806200" />
+            <Text style={styles.savedNoticeText}>{saveFeedback} · 账单已更新</Text>
+            <TouchableOpacity onPress={dismissSaveFeedback} accessibilityRole="button" accessibilityLabel="关闭保存提示" style={styles.closeNotice}>
+              <Ionicons name="close" size={18} color={Colors.textRegular} />
+            </TouchableOpacity>
+          </View> : null}
           <View style={styles.searchRow}>
             <View style={styles.searchBox}>
               <Ionicons name="search-outline" size={18} color={Colors.textSecondary} />
@@ -81,7 +89,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
             {budget > 0 ? <><View style={styles.track}><View style={[styles.progress, { width: `${Math.min(100, monthlySummary.totalExpense / budget * 100)}%`, backgroundColor: remaining < 0 ? Colors.dangerRed : Colors.primaryYellow }]} /></View>
               <Text style={styles.resultText}>{remainingDaily !== null ? `按剩余天数，日均可用 ¥${remainingDaily.toFixed(2)}` : `本月预算 ¥${budget.toFixed(2)}`}</Text></> : null}
           </TouchableOpacity>}
-          {groups.length ? groups.map(group => <TransactionDayGroup key={group.date} group={group} />) : <View style={styles.empty}>
+          {groups.length ? <Text style={styles.swipeHint}>左滑账单可删除 · 点按查看详情</Text> : null}
+          {groups.length ? groups.map(group => <TransactionDayGroup key={group.date} group={group} openSwipeId={openSwipeId} onSwipeChange={setOpenSwipeId} />) : <View style={styles.empty}>
             <Ionicons name={hasFilter ? 'search-outline' : 'receipt-outline'} size={34} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>{hasFilter ? '没有符合条件的账单' : `${currentMonth}月还没有账单`}</Text>
             <Text style={styles.emptyHint}>{hasFilter ? '试试其他关键词，或展开筛选查看全部月份。' : '记下每笔收支，让生活心中有数。'}</Text>
@@ -96,6 +105,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
 };
 
 const styles = StyleSheet.create({
+  savedNotice: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 12, paddingLeft: 12, minHeight: 42, borderRadius: 10, backgroundColor: '#FFF8D8' },
+  savedNoticeText: { flex: 1, color: Colors.textDark, fontSize: 13 }, closeNotice: { width: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  swipeHint: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 12, color: Colors.textMuted },
   container: { flex: 1, backgroundColor: '#FFFFFF', minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 }, content: { paddingBottom: 24 },
   searchRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },

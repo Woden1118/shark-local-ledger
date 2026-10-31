@@ -1,364 +1,152 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Category, TransactionType } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
+import { Alert } from '../common/AppDialog';
 import { CategoryGrid } from './CategoryGrid';
 import { SharkKeypad } from './SharkKeypad';
 import { TransactionDatePicker } from './TransactionDatePicker';
+import { EntryReuseList } from './EntryReuseList';
 import { localDateString } from '../../utils/calendar';
+import { EntryContent, entryRemarkCandidates, recentEntryContents } from '../../utils/entryReuse';
 
-export const AddTransactionModal: React.FC = () => {
-  const {
-    isAddModalVisible,
-    closeAddModal,
-    addNewTransaction,
-    editTransaction,
-    editingTransaction,
-    categories,
-    templates,
-    triggerHaptic,
-    setCurrentYearMonth,
-  } = useBookkeeping();
+type EntryMode = 'categories' | 'recent' | 'templates';
+const MODES: { value: EntryMode; label: string }[] = [
+  { value: 'categories', label: '分类' }, { value: 'recent', label: '最近' }, { value: 'templates', label: '常用' },
+];
+function categoryFor(entry: EntryContent): Category {
+  return { id: entry.categoryId, name: entry.categoryName, icon: entry.categoryIcon, color: entry.categoryColor, type: entry.type, iconFamily: 'Ionicons', sortOrder: 0 };
+}
 
-  const [activeType, setActiveType] = useState<TransactionType>('expense');
-  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const [entryDate, setEntryDate] = useState(localDateString);
+export function AddTransactionModal() {
+  const { isAddModalVisible, closeAddModal } = useBookkeeping();
   const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const [compactLayout, setCompactLayout] = useState(false);
+  const close = () => { setDatePickerOpen(false); closeAddModal(); };
+  return <Modal visible={isAddModalVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={datePickerOpen ? () => setDatePickerOpen(false) : close}>
+    {isAddModalVisible ? <TransactionEntryForm onClose={close} datePickerOpen={datePickerOpen} onDatePickerChange={setDatePickerOpen} /> : null}
+  </Modal>;
+}
 
-  // Sync state when opening for edit or new
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      if (editingTransaction) {
-        setActiveType(editingTransaction.type);
-        const found = categories.find((c) => c.id === editingTransaction.categoryId);
-        if (found) {
-          setSelectedCategory(found);
-        } else {
-          setSelectedCategory({
-            id: editingTransaction.categoryId,
-            name: editingTransaction.categoryName,
-            icon: editingTransaction.categoryIcon,
-            iconFamily: 'Ionicons',
-            type: editingTransaction.type,
-            color: editingTransaction.categoryColor,
-            sortOrder: 0,
-          });
-        }
-      } else {
-        setActiveType('expense');
-        const firstExp = categories.find((c) => c.type === 'expense');
-        setSelectedCategory(firstExp || null);
-      }
-      setSelectedTemplateId(null);
-      setDatePickerOpen(false);
-      setEntryDate(editingTransaction?.date || localDateString());
-    }, 0);
+// Mount a new form for each entry, so refreshes and viewport changes never reset a draft.
+export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChange }: {
+  onClose: () => void; datePickerOpen: boolean; onDatePickerChange: (open: boolean) => void;
+}) {
+  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, triggerHaptic, setCurrentYearMonth } = useBookkeeping();
+  const [activeType, setActiveType] = useState<TransactionType>(editingTransaction?.type || 'expense');
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(() => editingTransaction
+    ? categories.find(c => c.id === editingTransaction.categoryId) || categoryFor(editingTransaction)
+    : null);
+  const [entryDate, setEntryDate] = useState(() => editingTransaction?.date || localDateString());
+  const [mode, setMode] = useState<EntryMode>('categories');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState({ revision: 0, amount: editingTransaction?.amount, remark: editingTransaction?.remark || '' });
+  const [notice, setNotice] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const currentCategories = useMemo(() => {
+    const recentIds = [...recentTransactions].filter(tx => tx.type === activeType)
+      .sort((a, b) => b.createdAt - a.createdAt).map(tx => tx.categoryId);
+    const uniqueIds = [...new Set(recentIds)];
+    return categories.filter(c => c.type === activeType).sort((a, b) => {
+      const ai = uniqueIds.indexOf(a.id), bi = uniqueIds.indexOf(b.id);
+      return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.sortOrder - b.sortOrder;
+    });
+  }, [categories, recentTransactions, activeType]);
+  const currentTemplates = templates.filter(t => t.type === activeType);
+  const recentEntries = useMemo(() => recentEntryContents(recentTransactions, activeType), [recentTransactions, activeType]);
+  const remarkCandidates = useMemo(() => entryRemarkCandidates(recentTransactions, templates, activeType, selectedCategory?.id || ''), [recentTransactions, templates, activeType, selectedCategory?.id]);
 
-    return () => clearTimeout(timeout);
-  }, [editingTransaction, isAddModalVisible, categories]);
-
-  // When switching type (expense/income), update default category
-  const handleTypeChange = (type: TransactionType) => {
+  const selectContent = (entry: EntryContent, id: string) => {
+    setSelectedId(id);
+    setSelectedCategory(categories.find(c => c.id === entry.categoryId) || categoryFor(entry));
+    setActiveType(entry.type);
+    setPrefill(previous => ({ revision: previous.revision + 1, amount: entry.amount, remark: entry.remark }));
+    setNotice('已带入内容，可修改后保存');
+    setSaveError('');
+    // Keep the date explicitly chosen for this draft, including backdated entries.
     triggerHaptic('selection');
-    setActiveType(type);
-    setSelectedTemplateId(null);
-    const firstMatching = categories.find((c) => c.type === type);
-    setSelectedCategory(firstMatching || null);
   };
-
-  const handleSave = (amount: number, remark: string, date: string) => {
-    if (!selectedCategory) return;
-
-    if (editingTransaction) {
-      editTransaction({
-        ...editingTransaction,
-        amount,
-        type: activeType,
-        categoryId: selectedCategory.id,
-        categoryName: selectedCategory.name,
-        categoryIcon: selectedCategory.icon,
-        categoryColor: selectedCategory.color,
-        remark,
-        date,
-      });
-    } else {
-      addNewTransaction({
-        amount,
-        type: activeType,
-        categoryId: selectedCategory.id,
-        categoryName: selectedCategory.name,
-        categoryIcon: selectedCategory.icon,
-        categoryColor: selectedCategory.color,
-        remark,
-        date,
-      });
+  const handleTypeChange = (type: TransactionType) => {
+    if (type === activeType) return;
+    setActiveType(type);
+    setSelectedId(null);
+    setSelectedCategory(null);
+    setNotice('');
+    triggerHaptic('selection');
+  };
+  const handleSave = (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean): boolean => {
+    if (!selectedCategory) { setSaveError('请先选择一个分类'); return false; }
+    setSaveError('');
+    const content: EntryContent = { amount, remark, type: activeType, categoryId: selectedCategory.id, categoryName: selectedCategory.name, categoryIcon: selectedCategory.icon, categoryColor: selectedCategory.color };
+    try {
+      if (editingTransaction) editTransaction({ ...editingTransaction, ...content, date });
+      else addNewTransaction({ ...content, date });
+    } catch {
+      setSaveError('未能保存账单，请重试。输入内容已保留。');
+      return false;
     }
-
+    let templateFailed = false;
+    if (asTemplate) {
+      try { saveTemplateFromTransaction(content); } catch { templateFailed = true; }
+    }
     const [year, month] = date.split('-').map(Number);
     setCurrentYearMonth(year, month);
-    closeAddModal();
+    if (continueEntry && !editingTransaction) {
+      setSelectedId(null);
+      setMode('categories');
+      setNotice(templateFailed ? '账单已保存，常用内容保存失败' : '已保存一笔，继续输入下一笔');
+    } else onClose();
+    if (templateFailed && !continueEntry) Alert.alert('账单已保存', '本次未能存为常用，可稍后在账单详情中重试。');
+    return true;
   };
 
-  const currentCategories = categories.filter((c) => c.type === activeType);
-  const currentTemplates = templates.filter((t) => t.type === activeType);
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
-
-  const handleTemplateSelect = (template: (typeof templates)[number]) => {
-    triggerHaptic('selection');
-    setActiveType(template.type);
-    setSelectedTemplateId(template.id);
-    setSelectedCategory({
-      id: template.categoryId,
-      name: template.categoryName,
-      icon: template.categoryIcon,
-      iconFamily: 'Ionicons',
-      type: template.type,
-      color: template.categoryColor,
-      sortOrder: 0,
-    });
-  };
-
-  return (
-    <Modal
-      visible={isAddModalVisible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={datePickerOpen ? () => setDatePickerOpen(false) : closeAddModal}
-    >
-      <SafeAreaView style={styles.container}>
-        <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          {/* Top Header matching Screenshot 3 */}
-          <View style={styles.topHeader}>
-            {/* Segmented Control */}
-            <View style={styles.segmentContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.segmentTab,
-                  activeType === 'expense' && styles.segmentTabActive,
-                ]}
-                onPress={() => handleTypeChange('expense')}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeType === 'expense' }}
-                accessibilityLabel="支出"
-                activeOpacity={0.75}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    activeType === 'expense' && styles.segmentTextActive,
-                  ]}
-                >
-                  支出
-                </Text>
-                {activeType === 'expense' ? <View style={styles.activeUnderline} /> : null}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.segmentTab,
-                  activeType === 'income' && styles.segmentTabActive,
-                ]}
-                onPress={() => handleTypeChange('income')}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeType === 'income' }}
-                accessibilityLabel="收入"
-                activeOpacity={0.75}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    activeType === 'income' && styles.segmentTextActive,
-                  ]}
-                >
-                  收入
-                </Text>
-                {activeType === 'income' ? <View style={styles.activeUnderline} /> : null}
-              </TouchableOpacity>
+  return <SafeAreaView style={styles.container}>
+    <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.topHeader}>
+        <View style={styles.segmentContainer}>
+          {(['expense', 'income'] as const).map(type => <TouchableOpacity key={type} style={[styles.segmentTab, activeType === type && styles.segmentActive]}
+            onPress={() => handleTypeChange(type)} accessibilityRole="tab" accessibilityState={{ selected: activeType === type }} accessibilityLabel={type === 'expense' ? '支出' : '收入'}>
+            <Text style={[styles.segmentText, activeType === type && styles.segmentTextActive]}>{type === 'expense' ? '支出' : '收入'}</Text>
+          </TouchableOpacity>)}
+        </View>
+        <TouchableOpacity style={styles.cancelBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel="取消记账"><Text style={styles.cancelText}>取消</Text></TouchableOpacity>
+      </View>
+      <View style={styles.content}>
+        <SharkKeypad key={prefill.revision} initialAmount={prefill.amount} initialRemark={prefill.remark}
+          categoryName={selectedCategory?.name || '请选择分类'} categoryIcon={selectedCategory?.icon} remarkCandidates={remarkCandidates}
+          isEditing={!!editingTransaction} date={entryDate} notice={notice} saveError={saveError}
+          onOpenDatePicker={() => onDatePickerChange(true)} onSave={handleSave}>
+          <View style={styles.selector}>
+            <View style={styles.modeRow}>
+              {MODES.map(item => <TouchableOpacity key={item.value} style={[styles.modeButton, mode === item.value && styles.modeActive]}
+                accessibilityRole="tab" accessibilityLabel={`记账${item.label}`} accessibilityState={{ selected: mode === item.value }}
+                onPress={() => { setMode(item.value); triggerHaptic('selection'); }}>
+                <Text style={[styles.modeText, mode === item.value && styles.modeTextActive]}>{item.label}</Text>
+              </TouchableOpacity>)}
+              <Text style={styles.modeHint}>{mode === 'categories' ? '最近使用的分类优先' : '点选后可修改'}</Text>
             </View>
-
-            {/* Cancel button */}
-            <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={closeAddModal}
-              accessibilityRole="button"
-              accessibilityLabel="取消记账"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.cancelText}>取消</Text>
-            </TouchableOpacity>
+            {mode === 'categories' ? <CategoryGrid categories={currentCategories} selectedCategoryId={selectedCategory?.id || ''}
+              onSelectCategory={category => { setSelectedCategory(category); setSelectedId(null); setNotice(''); setSaveError(''); }} scrollEnabled={true} />
+              : <EntryReuseList mode={mode} entries={mode === 'recent' ? recentEntries : currentTemplates} selectedId={selectedId} onSelect={selectContent} scrollEnabled={true} />}
           </View>
-
-          <View style={styles.content}>
-            <ScrollView
-              style={styles.content}
-              contentContainerStyle={compactLayout ? styles.scrollContent : styles.fixedContent}
-              scrollEnabled={compactLayout}
-              keyboardShouldPersistTaps="handled"
-              onLayout={({ nativeEvent }) => setCompactLayout(nativeEvent.layout.height < 480)}
-            >
-              {currentTemplates.length > 0 ? (
-                <View style={styles.templatesSection}>
-                  <Text style={styles.templatesTitle}>常用</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.templatesRow}>
-                    {currentTemplates.map((template) => (
-                      <TouchableOpacity
-                        key={template.id}
-                        style={[styles.templateChip, selectedTemplateId === template.id && styles.templateChipActive]}
-                        onPress={() => handleTemplateSelect(template)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`使用常用模板 ${template.name}`}
-                      >
-                        <Text style={styles.templateChipName} numberOfLines={1}>{template.name}</Text>
-                        <Text style={styles.templateChipAmount}>¥{template.amount.toFixed(2)}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              ) : null}
-
-              {/* Categories Grid */}
-              <CategoryGrid
-                categories={currentCategories}
-                selectedCategoryId={selectedCategory?.id || ''}
-                onSelectCategory={(cat) => setSelectedCategory(cat)}
-                scrollEnabled={!compactLayout}
-              />
-
-              {/* Custom Shark Keypad */}
-              {isAddModalVisible ? <SharkKeypad
-                key={editingTransaction ? `edit-${editingTransaction.id}` : `new-${selectedTemplateId || 'blank'}`}
-                initialAmount={selectedTemplate?.amount || editingTransaction?.amount}
-                initialRemark={selectedTemplate?.remark || editingTransaction?.remark || ''}
-                date={entryDate}
-                onOpenDatePicker={() => setDatePickerOpen(true)}
-                onSave={handleSave}
-              /> : null}
-            </ScrollView>
-            {datePickerOpen ? <TransactionDatePicker value={entryDate} onClose={() => setDatePickerOpen(false)} onSelect={(date) => {
-              triggerHaptic('selection');
-              setEntryDate(date);
-              setDatePickerOpen(false);
-            }} /> : null}
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </Modal>
-  );
-};
-
+        </SharkKeypad>
+        {datePickerOpen ? <TransactionDatePicker value={entryDate} onClose={() => onDatePickerChange(false)} onSelect={date => {
+          setEntryDate(date); onDatePickerChange(false); triggerHaptic('selection');
+        }} /> : null}
+      </View>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+}
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    width: '100%',
-    maxWidth: 720,
-    alignSelf: 'center',
-  },
-  content: { flex: 1, minHeight: 0 },
-  fixedContent: { flex: 1 },
-  scrollContent: { flexGrow: 1 },
-  topHeader: {
-    backgroundColor: Colors.primaryYellow,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    position: 'relative',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.primaryYellowDark,
-  },
-  segmentContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 32,
-  },
-  segmentTab: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    position: 'relative',
-  },
-  segmentTabActive: {},
-  segmentText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#665500',
-  },
-  segmentTextActive: {
-    color: Colors.textDark,
-    fontWeight: '800',
-  },
-  activeUnderline: {
-    position: 'absolute',
-    bottom: -2,
-    width: 28,
-    height: 3,
-    backgroundColor: Colors.textDark,
-    borderRadius: 2,
-  },
-  cancelBtn: {
-    position: 'absolute',
-    right: 16,
-    padding: 6,
-  },
-  cancelText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.textDark,
-  },
-  templatesSection: {
-    backgroundColor: '#FFFDF2',
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F1E8B8',
-  },
-  templatesTitle: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    fontWeight: '700',
-    paddingHorizontal: 16,
-    marginBottom: 6,
-  },
-  templatesRow: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  templateChip: {
-    minWidth: 92,
-    maxWidth: 140,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#F0E4A6',
-  },
-  templateChipActive: {
-    backgroundColor: Colors.primaryYellow,
-    borderColor: Colors.primaryYellowDark,
-  },
-  templateChipName: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textDark,
-  },
-  templateChipAmount: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
+  container: { flex: 1, backgroundColor: '#FFFFFF', width: '100%', maxWidth: 720, alignSelf: 'center' }, content: { flex: 1, minHeight: 0 },
+  topHeader: { backgroundColor: Colors.primaryYellow, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 60, paddingVertical: 8, paddingHorizontal: 16 },
+  segmentContainer: { flexDirection: 'row', gap: 4, backgroundColor: 'rgba(255,255,255,0.28)', padding: 3, borderRadius: 22 },
+  segmentTab: { minWidth: 68, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 }, segmentActive: { backgroundColor: '#FFFFFF' },
+  segmentText: { fontSize: 16, fontWeight: '500', color: '#7C6B20' }, segmentTextActive: { color: Colors.textDark, fontWeight: '700' },
+  cancelBtn: { position: 'absolute', right: 12, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, cancelText: { fontSize: 14, color: Colors.textDark },
+  selector: { flex: 1, minHeight: 0 },
+  modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 4 },
+  modeButton: { minHeight: 36, minWidth: 54, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18 }, modeActive: { backgroundColor: '#FFF4BF' },
+  modeText: { color: Colors.textSecondary, fontSize: 13 }, modeTextActive: { color: Colors.textDark, fontWeight: '600' }, modeHint: { flex: 1, textAlign: 'right', color: '#92969B', fontSize: 11 },
 });

@@ -37,6 +37,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
       scrollEnabled={scrollEnabled}
+      nestedScrollEnabled
       keyboardShouldPersistTaps="handled"
     >
       {categories.length === 0 ? (

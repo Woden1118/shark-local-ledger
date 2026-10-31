@@ -69,11 +69,14 @@ html = html.replace(/\s*<\/head>/, `
 <meta name="apple-mobile-web-app-title" content="鲨鱼记账">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style id="shark-viewport">
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; -webkit-text-size-adjust: 100%; color-scheme: light; }
+html, body { margin: 0; width: 100%; height: 100vh; overflow: hidden; -webkit-text-size-adjust: 100%; color-scheme: light; }
 html { background: #FFDF3F; }
-body { background: #F2F3F5; }
+body { background: #FFFFFF; }
 #root { position: fixed; top: var(--app-viewport-top, 0px); left: var(--app-viewport-left, 0px); width: var(--app-viewport-width, 100%); height: var(--app-viewport-height, 100%); min-height: 0; overflow: hidden; }
 @supports (height: 100dvh) { #root { height: var(--app-viewport-height, 100dvh); } }
+/* A fixed root can be clipped to a stale, shorter iOS standalone viewport. */
+html[data-app-display="standalone"] #root { position: relative; }
+[data-testid="entry-remark-input"] { outline: none; resize: none; box-shadow: none; }
 /* Native Web modals are portals outside #root and need the same bounds. */
 [role="dialog"][aria-modal="true"] { top: var(--app-viewport-top, 0px) !important; left: var(--app-viewport-left, 0px) !important; bottom: auto !important; right: auto !important; width: var(--app-viewport-width, 100%) !important; height: var(--app-viewport-height, 100%) !important; max-height: var(--app-viewport-height, 100%) !important; }
 @supports (height: 100dvh) { [role="dialog"][aria-modal="true"] { height: var(--app-viewport-height, 100dvh) !important; max-height: var(--app-viewport-height, 100dvh) !important; } }
@@ -82,6 +85,12 @@ body { background: #F2F3F5; }
 <!-- /shark-pwa -->
 </head>`);
 fs.writeFileSync(indexPath, html);
+
+// Expo can leave an unreferenced hashed entry beside the one used by index.html.
+// Keep only the active entry so offline installs do not cache an obsolete build.
+for (const entry of fs.readdirSync(bundleDirectory).filter((name) => /^entry-[a-f0-9]+\.js$/.test(name))) {
+  if (!html.includes(entry)) fs.unlinkSync(path.join(bundleDirectory, entry));
+}
 
 function listFiles(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

@@ -32,7 +32,6 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
 
   return (
     <BottomBarFrame style={styles.wrapper} contentHeight={TAB_BAR_HEIGHT}>
-      <View style={styles.surface} pointerEvents="none" />
       <View style={styles.container} testID="bottom-tab-bar">
         {NAV_ITEMS.map((item) => {
           if (item.key === 'add') {
@@ -97,20 +96,12 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
 
 const styles = StyleSheet.create({
   wrapper: {
-    position: 'relative',
+    flexShrink: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#ECEEF1',
     paddingBottom: 0,
     backgroundColor: '#FFFFFF',
     zIndex: 10,
-  },
-  surface: {
-    position: 'absolute',
-    top: 12,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Colors.cardBackground,
-    borderTopWidth: 1,
-    borderTopColor: '#ECEEF1',
   },
   container: {
     flexDirection: 'row',
@@ -128,8 +119,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   iconSlot: {
-    height: 26,
-    width: 32,
+    height: 50,
+    width: 50,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -145,11 +136,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   addCircle: {
-    position: 'absolute',
-    top: 0,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: Colors.primaryYellow,
     alignItems: 'center',
     justifyContent: 'center',

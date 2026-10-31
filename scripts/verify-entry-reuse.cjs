@@ -1,0 +1,28 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const exportsObject = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/utils/entryReuse.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: exportsObject });
+const { recentEntryContents, entryRemarkCandidates, matchRemarks } = exportsObject;
+const base = { amount: 25, type: 'expense', categoryId: 'food', categoryName: '餐饮', categoryIcon: 'restaurant-outline', categoryColor: '#FF0', remark: '午餐', date: '2026-10-28' };
+const rows = [
+  { ...base, id: 'first', createdAt: 1 },
+  { ...base, id: 'repeat', createdAt: 2 },
+  { ...base, id: 'price-change', amount: 26, createdAt: 3 },
+  { ...base, id: 'income', type: 'income', remark: '工资', createdAt: 4 },
+  { ...base, id: 'backdated', remark: '早餐', date: '2024-01-01', createdAt: 5 },
+  { ...base, id: 'transport', categoryId: 'taxi', remark: '打车回家', createdAt: 6 },
+];
+const snapshot = JSON.stringify(rows);
+assert.equal(recentEntryContents(rows, 'expense').map(tx => tx.id).join(','), 'transport,backdated,price-change,repeat');
+assert.equal(recentEntryContents(rows, 'income').length, 1);
+assert.equal(JSON.stringify(rows), snapshot, 'Reuse sorting must not mutate source records');
+const notes = entryRemarkCandidates(rows, [], 'expense', 'food');
+assert.equal(notes.join(','), '早餐,午餐,打车回家');
+assert.equal(matchRemarks(notes, '餐').join(','), '早餐,午餐');
+assert.equal(matchRemarks(notes, '午餐').length, 0, 'Do not suggest text already entered');
+assert.equal(matchRemarks(['Coffee', 'coffee shop'], 'COF').length, 2);
+assert.equal(entryRemarkCandidates(rows, [{...base, id:'blank', remark:'  ', createdAt:7}], 'expense', 'food').join(','), notes.join(','));
+console.log('PASS: recent-content deduplication, backdated entry ordering, type/category ranking, note matching and source immutability');

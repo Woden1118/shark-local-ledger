@@ -8,6 +8,7 @@ import {
   TransactionTemplate,
 } from '../types';
 import * as db from '../database/db';
+import { EntryContent, entrySignature } from '../utils/entryReuse';
 
 interface BookkeepingContextType {
   currentYear: number;
@@ -20,7 +21,10 @@ interface BookkeepingContextType {
   categories: Category[];
   templates: TransactionTemplate[];
   dataVersion: number;
-  saveTemplateFromTransaction: (tx: Transaction, name?: string) => void;
+  recentTransactions: Transaction[];
+  saveFeedback: string;
+  dismissSaveFeedback: () => void;
+  saveTemplateFromTransaction: (tx: EntryContent, name?: string) => void;
   deleteTemplate: (id: string) => void;
   refreshData: () => void;
   addNewTransaction: (data: Omit<Transaction, 'id' | 'createdAt'>) => void;
@@ -58,6 +62,9 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isAddModalVisible, setIsAddModalVisible] = useState<boolean>(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
+  const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
+  const [saveFeedback, setSaveFeedback] = useState('');
+
   const triggerHaptic = useCallback((type: 'selection' | 'impact' | 'success' | 'warning' = 'impact') => {
     try {
       if (type === 'selection') {
@@ -89,6 +96,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const cats = db.getCategories();
       setCategories(cats);
       setTemplates(db.getTemplates());
+      setRecentTransactions(db.getAllTransactions());
       setDataVersion((version) => version + 1);
     } catch (e) {
       console.error('Failed to load bookkeeping data:', e);
@@ -124,12 +132,14 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const addNewTransaction = (data: Omit<Transaction, 'id' | 'createdAt'>) => {
     db.addTransaction(data);
+    setSaveFeedback(`已记一笔 ¥${data.amount.toFixed(2)}`);
     triggerHaptic('success');
     refreshData();
   };
 
   const editTransaction = (tx: Transaction) => {
     db.updateTransaction(tx);
+    setSaveFeedback('修改已保存');
     triggerHaptic('success');
     refreshData();
   };
@@ -150,7 +160,8 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     refreshData();
   };
 
-  const saveTemplateFromTransaction = (tx: Transaction, name?: string) => {
+  const saveTemplateFromTransaction = (tx: EntryContent, name?: string) => {
+    if (db.getTemplates().some(template => entrySignature(template) === entrySignature(tx))) return;
     db.addTemplate({
       name: name?.trim() || tx.remark?.trim() || tx.categoryName,
       amount: tx.amount,
@@ -209,6 +220,9 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
         openAddModal,
         closeAddModal,
         editingTransaction,
+        recentTransactions,
+        saveFeedback,
+        dismissSaveFeedback: () => setSaveFeedback(''),
         triggerHaptic,
       }}
     >
