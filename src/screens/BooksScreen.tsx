@@ -6,6 +6,7 @@ import { Colors } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
 import { getMonthlySummary } from '../database/db';
 import { BudgetModal } from '../components/home/BudgetModal';
+import { LedgerTools, ToolSection } from '../components/features/LedgerTools';
 import { MonthPickerModal } from '../components/home/MonthPickerModal';
 
 interface BooksScreenProps {
@@ -20,8 +21,9 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
     budget,
     dataVersion,
     setCurrentYearMonth,
-    triggerHaptic,
+    triggerHaptic, books, activeBookId, preferences, money,
   } = useBookkeeping();
+  const [toolSection, setToolSection] = useState<ToolSection | null>(null);
   const [monthPickerVisible, setMonthPickerVisible] = useState(false);
   const [budgetVisible, setBudgetVisible] = useState(false);
 
@@ -46,11 +48,11 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
 
   return (
     <View style={styles.container}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.header}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[styles.header, { backgroundColor: preferences.accent }]}>
         <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>我的账本</Text>
-            <Text style={styles.subtitle}>每个月，都有一份生活记录</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <TouchableOpacity onPress={() => setToolSection('books')} accessibilityRole="button" accessibilityLabel="管理和切换账本"><Text style={styles.title} numberOfLines={1}>{books.find(book => book.id === activeBookId)?.name || '日常账本'} ▾</Text></TouchableOpacity>
+            <Text style={styles.subtitle}>{books.length} 个独立账本 · 点击名称管理</Text>
           </View>
           <TouchableOpacity
             style={styles.monthButton}
@@ -93,20 +95,20 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            ¥ {monthlySummary.balance.toFixed(2)}
+            ¥ {money(monthlySummary.balance)}
           </Text>
           <View style={styles.totalsRow}>
             <View style={styles.totalColumn}>
               <Text style={styles.caption}>收入</Text>
               <Text style={[styles.total, styles.income]} numberOfLines={1} adjustsFontSizeToFit>
-                ¥ {monthlySummary.totalIncome.toFixed(2)}
+                ¥ {money(monthlySummary.totalIncome)}
               </Text>
             </View>
             <View style={styles.totalDivider} />
             <View style={styles.totalColumn}>
               <Text style={styles.caption}>支出</Text>
               <Text style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
-                ¥ {monthlySummary.totalExpense.toFixed(2)}
+                ¥ {money(monthlySummary.totalExpense)}
               </Text>
             </View>
           </View>
@@ -123,14 +125,14 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
             <Text style={styles.sectionTitle}>月度预算</Text>
             <View style={styles.budgetAction}>
               <Text style={styles.caption}>
-                {budget > 0 ? `预算 ¥${budget.toFixed(2)}` : '去设置'}
+                {budget > 0 ? `预算 ¥${money(budget)}` : '去设置'}
               </Text>
               <Ionicons name="chevron-forward" size={14} color={Colors.textSecondary} />
             </View>
           </View>
           <Text style={[styles.budgetStatus, budget > 0 && budgetDifference < 0 && styles.negative]}>
             {budget > 0
-              ? `${budgetDifference < 0 ? '已超出' : '还可支出'} ¥${Math.abs(budgetDifference).toFixed(2)}`
+              ? `${budgetDifference < 0 ? '已超出' : '还可支出'} ¥${money(Math.abs(budgetDifference))}`
               : '给这个月的花费定个小目标'}
           </Text>
           <View style={styles.progressTrack}>
@@ -144,6 +146,10 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
           </View>
         </TouchableOpacity>
 
+        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 18 }}>
+          <TouchableOpacity style={[styles.budgetCard, { flex: 1, marginBottom: 0 }]} accessibilityRole="button" accessibilityLabel="打开分类预算" onPress={() => setToolSection('budgets')}><Ionicons name="pie-chart-outline" size={23} color="#987900" /><Text style={styles.sectionTitle}>分类预算</Text><Text style={styles.caption}>逐类掌握花费</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.budgetCard, { flex: 1, marginBottom: 0 }]} accessibilityRole="button" accessibilityLabel="打开定时记账" onPress={() => setToolSection('recurring')}><Ionicons name="repeat-outline" size={23} color="#987900" /><Text style={styles.sectionTitle}>定时记账</Text><Text style={styles.caption}>到期自动补记</Text></TouchableOpacity>
+        </View>
         <View style={styles.historyHeading}>
           <Text style={styles.sectionTitle}>月度账本</Text>
           <Text style={styles.caption}>点击月份查看明细</Text>
@@ -165,7 +171,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
               <View style={styles.historyInfo}>
                 <Text style={styles.historyTitle}>{book.year}年{book.month}月</Text>
                 <Text style={styles.historySummary} numberOfLines={1}>
-                  收入 {book.totalIncome.toFixed(2)} · 支出 {book.totalExpense.toFixed(2)}
+                  收入 {money(book.totalIncome)} · 支出 {money(book.totalExpense)}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={17} color={Colors.textMuted} />
@@ -175,6 +181,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
       </ScrollView>
       </SafeAreaView>
 
+      {toolSection ? <LedgerTools section={toolSection} onClose={() => setToolSection(null)} /> : null}
       <MonthPickerModal visible={monthPickerVisible} onClose={() => setMonthPickerVisible(false)} />
       <BudgetModal visible={budgetVisible} onClose={() => setBudgetVisible(false)} />
     </View>

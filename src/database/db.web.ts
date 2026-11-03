@@ -16,6 +16,7 @@ import {
 import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
 import { validateCategoryName } from '../utils/categoryManagement';
+import { billingRange, isLedgerDate, cleanTags, mergeLedgerSetting, parseArray, parsePreferences } from '../utils/advanced';
 
 const STORAGE_KEY = 'shark-bookkeeping:web:v3';
 
@@ -36,10 +37,12 @@ export interface ImportPreview {
   categories: number;
   templates: number;
   budgets: number;
+  settings: number;
   skipped: number;
 }
 
 let memoryState: WebState | null = null;
+let storageListenerReady = false;
 
 function createInitialState(): WebState {
   return {
@@ -60,6 +63,10 @@ function getStorage(): Storage | null {
 }
 
 function readState(): WebState {
+  if (!storageListenerReady && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', event => { if (event.key === STORAGE_KEY) memoryState = null; });
+    storageListenerReady = true;
+  }
   if (memoryState) return memoryState;
 
   const storage = getStorage();
@@ -83,6 +90,7 @@ function readState(): WebState {
       }
     } catch (error) {
       console.warn('Failed to read browser bookkeeping data:', error);
+      throw new Error('本机账本暂时无法读取，请保留网站数据并重试。');
     }
   }
 
@@ -171,21 +179,24 @@ export function updateCategory(data: Pick<Category, 'id' | 'name' | 'icon' | 'co
 
 export function deleteCategory(id: string): void {
   const state = readState();
-  saveState({ ...state, categories: state.categories.filter(item => item.id !== id) });
+  const key = 'ledger.deletedCategories';
+  const deleted = [...new Set([...parseArray<string>(state.settings[key]?.value || ''), id])];
+  saveState({ ...state, categories: state.categories.filter(item => item.id !== id), settings: { ...state.settings, [key]: { key, value: JSON.stringify(deleted), updatedAt: Date.now() } } });
 }
 
 export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Transaction {
   const now = Date.now();
   const transaction: Transaction = {
     ...data,
+    bookId: data.bookId || getActiveBookId(),
+    tags: cleanTags(data.tags),
     amount: fromCents(toCents(data.amount)),
     id: now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
     createdAt: now,
     updatedAt: now,
   };
   const state = readState();
-  state.transactions.push(toStoredTransaction(transaction));
-  saveState(state);
+  saveState({ ...state, transactions: [...state.transactions, toStoredTransaction(transaction)] });
   return transaction;
 }
 
@@ -193,16 +204,13 @@ export function updateTransaction(transaction: Transaction): void {
   const state = readState();
   const index = state.transactions.findIndex((item) => item.id === transaction.id);
   if (index < 0) return;
-  state.transactions[index] = toStoredTransaction({
-    ...transaction,
-    amount: fromCents(toCents(transaction.amount)),
-    updatedAt: Date.now(),
-  });
-  saveState(state);
+  const transactions = state.transactions.slice();
+  transactions[index] = toStoredTransaction({ ...transaction, amount: fromCents(toCents(transaction.amount)), tags: cleanTags(transaction.tags), updatedAt: Date.now() });
+  saveState({ ...state, transactions });
 }
 
-export function getAllTransactions(): Transaction[] {
-  return readState().transactions.slice().sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).map(toTransaction);
+export function getAllTransactions(allBooks = false): Transaction[] {
+  return readState().transactions.filter(item => allBooks || (item.bookId || 'default') === getActiveBookId()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).map(toTransaction);
 }
 
 export function getTransaction(id: string): Transaction | null {
@@ -212,23 +220,21 @@ export function getTransaction(id: string): Transaction | null {
 
 export function deleteTransaction(id: string): void {
   const state = readState();
-  state.transactions = state.transactions.filter((item) => item.id !== id);
-  saveState(state);
+  saveState({ ...state, transactions: state.transactions.filter(item => item.id !== id) });
 }
 
 export function restoreTransaction(transaction: Transaction): void {
   const state = readState();
   state.transactions = state.transactions.filter((item) => item.id !== transaction.id);
-  state.transactions.push(toStoredTransaction(transaction));
-  saveState(state);
+  saveState({ ...state, transactions: [...state.transactions, toStoredTransaction(transaction)] });
 }
 
 export function getMonthlySummary(year: number, month: number): MonthlySummary {
-  const prefix = year + '-' + month.toString().padStart(2, '0') + '-';
+  const range = billingRange(year, month, getCycleStartDay());
   let expenseCents = 0;
   let incomeCents = 0;
-  for (const item of readState().transactions) {
-    if (!item.date.startsWith(prefix)) continue;
+  for (const item of readState().transactions.filter(row => (row.bookId || 'default') === getActiveBookId())) {
+    if (item.date < range.start || item.date > range.end) continue;
     if (item.type === 'expense') expenseCents += item.amountCents;
     else incomeCents += item.amountCents;
   }
@@ -242,9 +248,9 @@ export function getMonthlySummary(year: number, month: number): MonthlySummary {
 }
 
 export function getGroupedTransactions(year: number, month: number): DayGroup[] {
-  const prefix = year + '-' + month.toString().padStart(2, '0') + '-';
+  const range = billingRange(year, month, getCycleStartDay());
   const transactions = readState()
-    .transactions.filter((item) => item.date.startsWith(prefix))
+    .transactions.filter(item => (item.bookId || 'default') === getActiveBookId() && item.date >= range.start && item.date <= range.end)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
     .map(toTransaction);
   const groups = new Map<string, DayGroup>();
@@ -281,7 +287,7 @@ export function getCategoryStats(
   const range = getDateRangeForPeriod(period, dateRef);
   const totals = new Map<string, { transaction: StoredTransaction; amountCents: number; count: number }>();
 
-  for (const item of readState().transactions) {
+  for (const item of readState().transactions.filter(row => (row.bookId || 'default') === getActiveBookId())) {
     if (item.type !== type || item.date < range.start || item.date > range.end) continue;
     const current = totals.get(item.categoryId);
     if (current) {
@@ -314,7 +320,7 @@ export function getTrendData(
 ): { points: TrendPoint[]; total: number; avg: number } {
   const range = getDateRangeForPeriod(period, dateRef);
   const byDate = new Map<string, number>();
-  for (const item of readState().transactions) {
+  for (const item of readState().transactions.filter(row => (row.bookId || 'default') === getActiveBookId())) {
     if (item.type === type && item.date >= range.start && item.date <= range.end) {
       byDate.set(item.date, (byDate.get(item.date) || 0) + item.amountCents);
     }
@@ -378,29 +384,28 @@ export function getDateRangeForPeriod(
     return { start: format(monday), end: format(sunday) };
   }
   if (period === 'month') {
-    return {
-      start: format(new Date(year, month - 1, 1)),
-      end: format(new Date(year, month, 0)),
-    };
+    return billingRange(year, month, getCycleStartDay());
   }
   return { start: year + '-01-01', end: year + '-12-31' };
 }
 
 export function getBudget(yearMonth: string): number {
-  return fromCents(readState().budgets[yearMonth] || 0);
+  return fromCents(readState().budgets[scopedBudgetKey(yearMonth)] || 0);
 }
 
 export function setBudget(yearMonth: string, amount: number): void {
   const state = readState();
+  yearMonth = scopedBudgetKey(yearMonth);
   const amountCents = Math.max(0, toCents(amount));
-  if (amountCents === 0) delete state.budgets[yearMonth];
-  else state.budgets[yearMonth] = amountCents;
-  saveState(state);
+  const budgets = { ...state.budgets };
+  if (amountCents === 0) delete budgets[yearMonth];
+  else budgets[yearMonth] = amountCents;
+  saveState({ ...state, budgets });
 }
 
-export function getTemplates(type?: TransactionType): TransactionTemplate[] {
+export function getTemplates(type?: TransactionType, allBooks = false): TransactionTemplate[] {
   return readState()
-    .templates.filter((item) => !type || item.type === type)
+    .templates.filter(item => (allBooks || (item.bookId || 'default') === getActiveBookId()) && (!type || item.type === type))
     .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
     .map(toTemplate);
 }
@@ -412,21 +417,21 @@ export function addTemplate(
   const template: TransactionTemplate = {
     ...data,
     name: data.name.trim(),
+    bookId: data.bookId || getActiveBookId(),
+    tags: cleanTags(data.tags),
     amount: fromCents(toCents(data.amount)),
     id: 'template_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 7),
     createdAt: now,
     updatedAt: now,
   };
   const state = readState();
-  state.templates.push(toStoredTemplate(template));
-  saveState(state);
+  saveState({ ...state, templates: [...state.templates, toStoredTemplate(template)] });
   return template;
 }
 
 export function deleteTemplate(id: string): void {
   const state = readState();
-  state.templates = state.templates.filter((item) => item.id !== id);
-  saveState(state);
+  saveState({ ...state, templates: state.templates.filter(item => item.id !== id) });
 }
 
 export function getSetting(key: string, fallback = ''): string {
@@ -435,8 +440,7 @@ export function getSetting(key: string, fallback = ''): string {
 
 export function setSetting(key: string, value: string): void {
   const state = readState();
-  state.settings[key] = { key, value, updatedAt: Date.now() };
-  saveState(state);
+  saveState({ ...state, settings: { ...state.settings, [key]: { key, value, updatedAt: Date.now() } } });
 }
 
 export function getAppSettings(): AppSetting[] {
@@ -447,11 +451,12 @@ export function exportToJSON(): string {
   const state = readState();
   return JSON.stringify(
     {
-      version: '3.0',
+      version: '4.0',
       exportDate: new Date().toISOString(),
       transactions: state.transactions.map(toTransaction),
       categories: getCategories(),
-      templates: getTemplates(),
+      templates: getTemplates(undefined, true),
+      settings: getAppSettings().filter(item => item.key.startsWith('ledger.')),
       budgets: Object.entries(state.budgets)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([yearMonth, amountCents]) => ({ yearMonth, amount: fromCents(amountCents) })),
@@ -471,7 +476,7 @@ function validTransaction(value: any): boolean {
       typeof value.id === 'string' &&
       (value.type === 'expense' || value.type === 'income') &&
       typeof value.categoryId === 'string' &&
-      typeof value.date === 'string' &&
+      isLedgerDate(value.date) &&
       parseImportedCents(value.amount, value.amountCents) !== null
   );
 }
@@ -496,6 +501,7 @@ export function previewImportJSON(jsonString: string): ImportPreview {
     const budgets = Array.isArray(data.budgets) ? data.budgets : [];
     return {
       transactions: transactions.filter(validTransaction).length,
+      settings: (Array.isArray(data.settings) ? data.settings : []).filter((item: any) => item && typeof item.key === 'string' && item.key.startsWith('ledger.') && typeof item.value === 'string').length,
       categories: categories.filter(
         (item: any) => item && typeof item.id === 'string' && typeof item.name === 'string'
       ).length,
@@ -511,7 +517,7 @@ export function previewImportJSON(jsonString: string): ImportPreview {
         templates.filter((item: any) => !validTemplate(item)).length,
     };
   } catch {
-    return { transactions: 0, categories: 0, templates: 0, budgets: 0, skipped: 0 };
+    return { transactions: 0, categories: 0, templates: 0, budgets: 0, settings: 0, skipped: 0 };
   }
 }
 
@@ -545,6 +551,8 @@ export function importFromJSON(jsonString: string): boolean {
       const amountCents = parseImportedCents(item.amount, item.amountCents)!;
       const transaction: StoredTransaction = {
         id: item.id,
+        bookId: typeof item.bookId === 'string' ? item.bookId : getActiveBookId(),
+        tags: cleanTags(item.tags),
         amountCents,
         type: item.type,
         categoryId: item.categoryId,
@@ -565,6 +573,8 @@ export function importFromJSON(jsonString: string): boolean {
       const amountCents = parseImportedCents(item.amount, item.amountCents)!;
       const template: StoredTemplate = {
         id: item.id,
+        bookId: typeof item.bookId === 'string' ? item.bookId : getActiveBookId(),
+        tags: cleanTags(item.tags),
         name: item.name,
         amountCents,
         type: item.type,
@@ -586,6 +596,12 @@ export function importFromJSON(jsonString: string): boolean {
       if (amountCents !== null && amountCents > 0) state.budgets[item.yearMonth] = amountCents;
     }
 
+    for (const item of Array.isArray(data.settings) ? data.settings : []) {
+      if (!item || typeof item.key !== 'string' || !item.key.startsWith('ledger.') || typeof item.value !== 'string') continue;
+      state.settings[item.key] = { key: item.key, value: mergeLedgerSetting(item.key, state.settings[item.key]?.value || '', item.value), updatedAt: Date.now() };
+    }
+    const deleted = new Set(parseArray<string>(state.settings['ledger.deletedCategories']?.value || ''));
+    state.categories = state.categories.filter(category => !deleted.has(category.id));
     saveState(state);
     return true;
   } catch (error) {
@@ -596,8 +612,24 @@ export function importFromJSON(jsonString: string): boolean {
 
 export function clearAllData(): void {
   const state = readState();
-  state.transactions = [];
-  state.templates = [];
-  state.budgets = {};
-  saveState(state);
+  const settings = { ...state.settings };
+  for (const key of ['ledger.recurring', 'ledger.categoryBudgets']) delete settings[key];
+  saveState({ ...state, transactions: [], templates: [], budgets: {}, settings });
+}
+
+export function getActiveBookId(): string { return getSetting('ledger.activeBook', 'default'); }
+export function getCycleStartDay(): number { return parsePreferences(getSetting('ledger.preferences', '{}')).startDay; }
+function scopedBudgetKey(yearMonth: string): string { const book = getActiveBookId(); return book === 'default' ? yearMonth : book + ':' + yearMonth; }
+export function reorderCategories(ids: string[]): void {
+  const categories = getCategories();
+  if (ids.length !== new Set(ids).size || ids.some(id => !categories.some(category => category.id === id))) throw new Error('分类顺序无效');
+  const state = readState();
+  saveState({ ...state, categories: state.categories.map(category => ids.includes(category.id) ? { ...category, sortOrder: ids.indexOf(category.id) + 1 } : category) });
+}
+
+export function restoreTransactions(transactions: Transaction[]): void {
+  const state = readState();
+  const records = new Map(state.transactions.map(item => [item.id, item]));
+  for (const transaction of transactions) records.set(transaction.id, toStoredTransaction({ ...transaction, tags: cleanTags(transaction.tags) }));
+  saveState({ ...state, transactions: [...records.values()] });
 }

@@ -1,5 +1,6 @@
 import { DayGroup, Transaction, TransactionType, TrendPoint } from '../types';
 import { fromCents, toCents } from '../database/money';
+import { billingRange } from './advanced';
 import { localDateString } from './calendar';
 
 export interface LedgerFilter {
@@ -7,13 +8,16 @@ export interface LedgerFilter {
   type: TransactionType | 'all';
   categoryId: string;
   month: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 export function filterTransactions(rows: Transaction[], filter: LedgerFilter): Transaction[] {
   const words = filter.query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(row => {
-    const text = `${row.remark} ${row.categoryName} ${row.date} ${row.amount.toFixed(2)}`.toLocaleLowerCase();
+    const text = `${row.remark} ${row.categoryName} ${row.date} ${row.amount.toFixed(2)} ${(row.tags || []).join(' ')}`.toLocaleLowerCase();
     return (!filter.month || row.date.startsWith(filter.month + '-')) &&
+      (!filter.startDate || row.date >= filter.startDate) && (!filter.endDate || row.date <= filter.endDate) &&
       (filter.type === 'all' || row.type === filter.type) &&
       (!filter.categoryId || row.categoryId === filter.categoryId) &&
       words.every(word => text.includes(word));
@@ -68,10 +72,11 @@ export function shiftPeriod(date: string, period: 'week' | 'month' | 'year', del
   return localDateString(value);
 }
 
-export function dailyBudget(budget: number, expense: number, year: number, month: number, today = new Date()): number | null {
-  const selected = year * 12 + month;
-  const current = today.getFullYear() * 12 + today.getMonth() + 1;
-  if (!budget || selected < current) return null;
-  const days = new Date(year, month, 0).getDate() - (selected === current ? today.getDate() - 1 : 0);
-  return fromCents(Math.floor(Math.max(0, toCents(budget) - toCents(expense)) / days));
+export function dailyBudget(budget: number, expense: number, year: number, month: number, today = new Date(), startDay = 1): number | null {
+  const range = billingRange(year, month, startDay);
+  const current = localDateString(today);
+  if (!budget || range.end < current) return null;
+  const start = current < range.start ? range.start : current;
+  const count = Math.max(1, Math.round((new Date(range.end + 'T12:00:00').getTime() - new Date(start + 'T12:00:00').getTime()) / 86400000) + 1);
+  return fromCents(Math.floor(Math.max(0, toCents(budget) - toCents(expense)) / count));
 }

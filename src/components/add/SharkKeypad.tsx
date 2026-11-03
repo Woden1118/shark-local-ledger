@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, Keyboard, ScrollView, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { DEFAULT_PREFERENCES } from '../../utils/advanced';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { localDateString } from '../../utils/calendar';
@@ -8,6 +9,9 @@ import { matchRemarks } from '../../utils/entryReuse';
 import { calculateAmount, pressAmountKey } from '../../utils/amountEntry';
 
 interface SharkKeypadProps {
+  tagsText?: string;
+  onTagsChange?: (value: string) => void;
+  bookName?: string;
   initialAmount?: number;
   initialRemark?: string;
   remark?: string;
@@ -26,11 +30,16 @@ interface SharkKeypadProps {
 }
 
 export const SharkKeypad: React.FC<SharkKeypadProps> = ({
+  tagsText = '', onTagsChange, bookName = '日常账本',
   initialAmount, initialRemark = '', remark: controlledRemark, onRemarkChange, date, onOpenDatePicker, onSave,
   categoryName = '请选择分类', categoryIcon = 'pricetag-outline', remarkCandidates = [],
   onRemarkEditingChange, isEditing = false, notice = '', saveError = '', children,
 }) => {
-  const { triggerHaptic } = useBookkeeping();
+  const { triggerHaptic, preferences = DEFAULT_PREFERENCES } = useBookkeeping();
+  const { height, width } = useWindowDimensions();
+  const compact = height < 650;
+  const landscape = width > height && height < 500;
+  const tagInput = useRef<TextInput>(null);
   const remarkInput = useRef<TextInput>(null);
   const submitLocked = useRef(false);
   const [remarkEditing, setRemarkEditing] = useState(false);
@@ -81,6 +90,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
     if (continueEntry) {
       setExpression('0');
       setRemark('');
+      onTagsChange?.('');
       setSaveAsTemplate(false);
       setAmountError('');
       // Keep the guard until the next amount key or a reuse selection changes the draft.
@@ -100,38 +110,43 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   ];
 
   return <View style={styles.surface}>
-    <View style={styles.amountPanel}>
+    <View style={[styles.entryBody, landscape && styles.landscapeBody]}>
+      <View style={styles.draftColumn}>
+    <View style={[styles.amountPanel, compact && styles.compactAmount]}>
       <View style={styles.amountHeading}>
-        <Text style={styles.amountLabel}>金额</Text>
+        <Text style={styles.amountLabel} numberOfLines={1}>金额 · {bookName}</Text>
         <TouchableOpacity style={styles.dateButton} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={`记账日期 ${date}，选择日期`}>
           <Ionicons name="calendar-outline" size={16} color={Colors.textRegular} />
           <Text style={styles.dateText}>{dateLabel}</Text>
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />
         </TouchableOpacity>
       </View>
-      <View style={styles.amountLine}>
+      <View style={[styles.amountLine, compact && { minHeight: 44 }]}>
         <Text style={styles.currency}>¥</Text>
-        <Text testID="entry-amount" style={styles.amountValue} numberOfLines={1} adjustsFontSizeToFit>{expression}</Text>
+        <Text testID="entry-amount" style={[styles.amountValue, compact && { fontSize: 34, lineHeight: 44 }]} numberOfLines={1} adjustsFontSizeToFit>{expression}</Text>
         <TouchableOpacity style={styles.backspaceButton} onPress={() => handleKeyPress('⌫')} accessibilityRole="button" accessibilityLabel="删除一位">
           <Ionicons name="backspace-outline" size={23} color="#777D84" />
         </TouchableOpacity>
       </View>
       {hasOperator && result.cents !== null ? <Text style={styles.calculation} accessibilityLiveRegion="polite">合计 ¥{(result.cents / 100).toFixed(2)}</Text> : null}
-      <View style={styles.metaRow}>
+      <View style={[styles.metaRow, compact && { minHeight: 30 }]}>
         <View style={styles.categorySummary}>
           <View style={styles.categoryIcon}><Ionicons name={categoryIcon as any} size={17} color={Colors.textDark} /></View>
           <Text style={styles.categoryName} numberOfLines={1}>{categoryName}</Text>
         </View>
+        <TouchableOpacity style={styles.templateToggle} accessibilityRole="button" accessibilityLabel="填写记账标签" onPress={() => { setRemarkEditing(true); setTimeout(() => tagInput.current?.focus(), 0); }}>
+          <Text style={styles.templateText} numberOfLines={1}>{tagsText ? '# ' + tagsText : '＋ 标签'}</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.templateToggle} onPress={() => setSaveAsTemplate(value => !value)}
           accessibilityRole="checkbox" accessibilityLabel="存为常用" accessibilityState={{ checked: saveAsTemplate }}>
           <Ionicons name={saveAsTemplate ? 'bookmark' : 'bookmark-outline'} size={17} color={saveAsTemplate ? '#987200' : Colors.textSecondary} />
           <Text style={styles.templateText}>存为常用</Text>
         </TouchableOpacity>
       </View>
-      <View style={[styles.remarkFrame, remarkEditing && styles.remarkFocused]}>
+      <View style={[styles.remarkFrame, compact && { minHeight: 36 }, remarkEditing && styles.remarkFocused]}>
         <Ionicons name="create-outline" size={17} color={Colors.textSecondary} />
         <TextInput ref={remarkInput} testID="entry-remark-input"
-          style={[styles.remarkInput, remarkEditing && styles.remarkInputExpanded]}
+          style={[styles.remarkInput, compact && !remarkEditing && { height: 34 }, remarkEditing && styles.remarkInputExpanded]}
           placeholder="添加备注（选填）" placeholderTextColor="#94999F"
           selectionColor="#D8AB16" underlineColorAndroid="transparent"
           value={remark} onChangeText={setRemark} maxLength={120}
@@ -142,8 +157,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
           accessibilityRole="button" accessibilityLabel="清空备注"><Ionicons name="close-circle" size={19} color="#A0A5AC" /></TouchableOpacity> : null}
       </View>
     </View>
-
-    {remarkEditing ? <View style={styles.remarkSpace}>
+        {remarkEditing ? <ScrollView style={styles.remarkSpace} keyboardShouldPersistTaps="handled">
       <View style={styles.remarkHeader}>
         <Text style={styles.remarkTitle}>备注 · 选填</Text>
         <TouchableOpacity style={styles.finishRemark} onPress={finishRemark} accessibilityRole="button" accessibilityLabel="完成备注"><Text style={styles.finishText}>完成</Text></TouchableOpacity>
@@ -157,11 +171,14 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
         </ScrollView>
       </> : null}
       <Text style={styles.characterCount}>{remark.length} / 120</Text>
-    </View> : <>
-      <View style={styles.selectorSlot}>{children}</View>
+      <Text style={styles.suggestionsLabel}>标签 · 空格分隔，最多 8 个</Text>
+      <TextInput ref={tagInput} style={styles.tagsInput} value={tagsText} onChangeText={onTagsChange} placeholder="例如：旅行 家庭 可报销" accessibilityLabel="记账标签" maxLength={160} returnKeyType="done" onSubmitEditing={finishRemark} />
+    </ScrollView> : <View style={styles.selectorSlot}>{children}</View>}
+      </View>
+      {!remarkEditing ? <View style={[styles.keypadColumn, landscape && styles.landscapeKeys]}>
       <View style={styles.keysGrid} testID="amount-keypad">
         {keyRows.map((row, index) => <View key={index} style={styles.keyRow}>
-          {row.map(key => <TouchableOpacity key={key} style={[styles.keyBtn, ['+', '-', '清除', '='].includes(key) && styles.functionKey, key === '=' && styles.equalKey, key === '日期' && styles.dateKey]}
+          {row.map(key => <TouchableOpacity key={key} style={[styles.keyBtn, compact && { height: 40 }, ['+', '-', '清除', '='].includes(key) && styles.functionKey, key === '=' && styles.equalKey, key === '日期' && styles.dateKey]}
             onPress={key === '日期' ? openDatePicker : () => handleKeyPress(key)} accessibilityRole="button"
             testID={key === '日期' ? 'keypad-date-button' : undefined}
             accessibilityLabel={key === '日期' ? `键盘选择日期 ${date}` : key === '清除' ? '清除金额' : key === '=' ? '计算结果' : key === '+' ? '加号' : key === '-' ? '减号' : key === '.' ? '小数点' : `数字 ${key}`}>
@@ -172,18 +189,26 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
           </TouchableOpacity>)}
         </View>)}
       </View>
-    </>}
+      </View> : null}
+    </View>
     {amountError || saveError ? <Text accessibilityRole="alert" style={styles.error}>{amountError || saveError}</Text> : notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-    <View style={styles.actions}>
-      {!isEditing ? <TouchableOpacity style={styles.continueButton} onPress={() => handleSave(true)}
+    <View style={[styles.actions, compact && { paddingTop: 5, paddingBottom: 5 }]}>
+      {!isEditing ? <TouchableOpacity style={[styles.continueButton, compact && { minHeight: 44 }]} onPress={() => handleSave(true)}
         accessibilityRole="button" accessibilityLabel="保存并继续记账"><Text style={styles.continueText}>保存再记</Text></TouchableOpacity> : null}
-      <TouchableOpacity style={styles.saveButton} onPress={() => handleSave(false)}
+      <TouchableOpacity style={[styles.saveButton, { backgroundColor: preferences.accent }, compact && { minHeight: 44 }]} onPress={() => handleSave(false)}
         accessibilityRole="button" accessibilityLabel="保存账单"><Text style={styles.saveText}>{isEditing ? '保存修改' : '保存'}</Text></TouchableOpacity>
     </View>
   </View>;
 };
 
 const styles = StyleSheet.create({
+  entryBody: { flex: 1, minHeight: 0 },
+  landscapeBody: { flexDirection: 'row' },
+  draftColumn: { flex: 1, minHeight: 0, minWidth: 0 },
+  keypadColumn: { flexShrink: 0 },
+  landscapeKeys: { flex: 1, justifyContent: 'flex-end' },
+  compactAmount: { paddingTop: 2, paddingBottom: 4, paddingHorizontal: 12 },
+  tagsInput: { minHeight: 42, fontSize: 16, color: Colors.textDark, backgroundColor: '#F5F6F8', borderRadius: 8, paddingHorizontal: 10, marginVertical: 8 },
   surface: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF' },
   amountPanel: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F1F1' },
   amountHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
@@ -199,7 +224,7 @@ const styles = StyleSheet.create({
   categorySummary: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 },
   categoryIcon: { width: 27, height: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: '#FFF4BF' },
   categoryName: { flexShrink: 1, color: Colors.textRegular, fontSize: 13 },
-  templateToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 5 },
+  templateToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 5, flexShrink: 1, maxWidth: 120 },
   templateText: { fontSize: 12, color: Colors.textSecondary },
   remarkFrame: { flexDirection: 'row', alignItems: 'center', minHeight: 42, paddingLeft: 12, borderRadius: 10, backgroundColor: '#F6F7F8', borderWidth: 1, borderColor: '#F6F7F8' },
   remarkFocused: { alignItems: 'flex-start', backgroundColor: '#FFFDF3', borderColor: '#EAD78A', paddingTop: 12 },

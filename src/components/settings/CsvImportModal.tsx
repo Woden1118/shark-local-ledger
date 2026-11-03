@@ -17,13 +17,13 @@ export function CsvImportModal({ onClose }: { onClose: () => void }) {
   const change = (value: string) => { setText(value); setPreview(null); setError(''); setSuccess(''); };
   const analyze = () => {
     setError(''); setSuccess(''); setPreview(null);
-    try { setPreview(parseLedgerCSV(text, db.getCategories(), db.getAllTransactions())); }
+    try { setPreview(parseLedgerCSV(text, db.getCategories(), db.getAllTransactions(true))); }
     catch (e) { setError((e as Error).message); }
   };
   const save = () => {
     try {
       // Recheck duplicates at confirmation time in case the ledger changed.
-      const latest = parseLedgerCSV(text, db.getCategories(), db.getAllTransactions());
+      const latest = parseLedgerCSV(text, db.getCategories(), db.getAllTransactions(true));
       if (!latest.transactions.length) { setPreview(latest); return; }
       if (!db.importFromJSON(JSON.stringify({ transactions: latest.transactions, categories: latest.categories }))) throw new Error('本机存储写入失败，请检查可用空间后重试。');
       refreshData(); setPreview(null); setText('');

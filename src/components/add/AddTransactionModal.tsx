@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Keyboard, Platform, TextInput, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Category, TransactionType } from '../../types';
@@ -12,6 +12,7 @@ import { TransactionDatePicker } from './TransactionDatePicker';
 import { EntryReuseList } from './EntryReuseList';
 import { CategorySettings } from '../settings/CategorySettings';
 import { localDateString } from '../../utils/calendar';
+import { billingMonthForDate, cleanTags, DEFAULT_PREFERENCES } from '../../utils/advanced';
 import { EntryContent, entryRemarkCandidates, recentEntryContents } from '../../utils/entryReuse';
 
 type EntryMode = 'categories' | 'recent' | 'templates';
@@ -38,12 +39,16 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
   onClose: () => void; datePickerOpen: boolean; onDatePickerChange: (open: boolean) => void;
   categorySettingsOpen: boolean; onCategorySettingsChange: (open: boolean) => void;
 }) {
-  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, triggerHaptic, setCurrentYearMonth } = useBookkeeping();
+  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, triggerHaptic, setCurrentYearMonth, draftDate = '', preferences = DEFAULT_PREFERENCES, books = [], activeBookId = 'default' } = useBookkeeping();
+  const { height } = useWindowDimensions();
   const [activeType, setActiveType] = useState<TransactionType>(editingTransaction?.type || 'expense');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(() => editingTransaction
     ? categories.find(c => c.id === editingTransaction.categoryId) || categoryFor(editingTransaction)
     : null);
-  const [entryDate, setEntryDate] = useState(() => editingTransaction?.date || localDateString());
+  const [entryDate, setEntryDate] = useState(() => editingTransaction?.date || draftDate || localDateString());
+  const [tagsText, setTagsText] = useState(editingTransaction?.tags?.join(' ') || '');
+  const [categoryQuery, setCategoryQuery] = useState('');
+  const [categorySearchOpen, setCategorySearchOpen] = useState(false);
   const [mode, setMode] = useState<EntryMode>('categories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [prefill, setPrefill] = useState({ revision: 0, amount: editingTransaction?.amount, remark: editingTransaction?.remark || '' });
@@ -56,16 +61,18 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
     const recentIds = [...recentTransactions].filter(tx => tx.type === activeType)
       .sort((a, b) => b.createdAt - a.createdAt).map(tx => tx.categoryId);
     const uniqueIds = [...new Set(recentIds)];
-    return categories.filter(c => c.type === activeType).sort((a, b) => {
+    return categories.filter(c => c.type === activeType && c.name.toLocaleLowerCase().includes(categoryQuery.trim().toLocaleLowerCase())).sort((a, b) => {
       const ai = uniqueIds.indexOf(a.id), bi = uniqueIds.indexOf(b.id);
+      if (preferences.categorySort === 'manual') return a.sortOrder - b.sortOrder;
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.sortOrder - b.sortOrder;
     });
-  }, [categories, recentTransactions, activeType]);
+  }, [categories, recentTransactions, activeType, categoryQuery, preferences.categorySort]);
   const currentTemplates = templates.filter(t => t.type === activeType && categories.some(category => category.id === t.categoryId));
   const recentEntries = useMemo(() => recentEntryContents(recentTransactions.filter(tx => categories.some(category => category.id === tx.categoryId)), activeType), [recentTransactions, activeType, categories]);
   const remarkCandidates = useMemo(() => entryRemarkCandidates(recentTransactions, templates, activeType, selectedCategory?.id || ''), [recentTransactions, templates, activeType, selectedCategory?.id]);
 
   const selectContent = (entry: EntryContent, id: string) => {
+    setTagsText(entry.tags?.join(' ') || '');
     setSelectedId(id);
     setSelectedCategory(categories.find(c => c.id === entry.categoryId) || categoryFor(entry));
     setActiveType(entry.type);
@@ -88,7 +95,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
   const handleSave = (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean): boolean => {
     if (!selectedCategory) { setSaveError('请先选择一个分类'); return false; }
     setSaveError('');
-    const content: EntryContent = { amount, remark, type: activeType, categoryId: selectedCategory.id, categoryName: selectedCategory.name, categoryIcon: selectedCategory.icon, categoryColor: selectedCategory.color };
+    const content: EntryContent = { amount, remark, type: activeType, categoryId: selectedCategory.id, categoryName: selectedCategory.name, categoryIcon: selectedCategory.icon, categoryColor: selectedCategory.color, tags: cleanTags(tagsText), bookId: editingTransaction?.bookId || activeBookId };
     try {
       if (editingTransaction) editTransaction({ ...editingTransaction, ...content, date });
       else addNewTransaction({ ...content, date });
@@ -100,9 +107,10 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
     if (asTemplate) {
       try { saveTemplateFromTransaction(content); } catch { templateFailed = true; }
     }
-    const [year, month] = date.split('-').map(Number);
+    const [year, month] = billingMonthForDate(date, preferences.startDay);
     setCurrentYearMonth(year, month);
     if (continueEntry && !editingTransaction) {
+      setTagsText('');
       setSelectedId(null);
       setMode('categories');
       setNotice(templateFailed ? '账单已保存，常用内容保存失败' : '已保存一笔，继续输入下一笔');
@@ -113,7 +121,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
 
   return <SafeAreaView style={styles.container}>
     <KeyboardAvoidingView style={[styles.content, categorySettingsOpen && styles.hidden]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.topHeader}>
+      <View style={[styles.topHeader, { backgroundColor: preferences.accent }, height < 650 && { minHeight: 50, paddingVertical: 3 }]}>
         <TouchableOpacity style={styles.settingsBtn} onPress={openCategorySettings} accessibilityRole="button" accessibilityLabel="记账设置">
           <Ionicons name="settings-outline" size={20} color={Colors.textDark} /><Text style={styles.cancelText}>设置</Text>
         </TouchableOpacity>
@@ -128,6 +136,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
       <View style={styles.content}>
         <SharkKeypad key={prefill.revision} initialAmount={prefill.amount} initialRemark={prefill.remark}
           remark={remarkDrafts[remarkKey] || ''} onRemarkChange={remark => setRemarkDrafts(previous => ({ ...previous, [remarkKey]: remark }))}
+          tagsText={tagsText} onTagsChange={setTagsText} bookName={books.find(book => book.id === activeBookId)?.name || '日常账本'}
           categoryName={selectedCategory?.name || '请选择分类'} categoryIcon={selectedCategory?.icon} remarkCandidates={remarkCandidates}
           isEditing={!!editingTransaction} date={entryDate} notice={notice} saveError={saveError}
           onOpenDatePicker={() => onDatePickerChange(true)} onSave={handleSave}>
@@ -138,10 +147,12 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
                 onPress={() => { setMode(item.value); triggerHaptic('selection'); }}>
                 <Text style={[styles.modeText, mode === item.value && styles.modeTextActive]}>{item.label}</Text>
               </TouchableOpacity>)}
-              <Text style={styles.modeHint}>{mode === 'categories' ? '最近使用的分类优先' : '点选后可修改'}</Text>
+              <Text style={styles.modeHint}>{mode === 'categories' ? (preferences.categorySort === 'manual' ? '自定义顺序' : '最近使用优先') : '点选后可修改'}</Text>
+              {mode === 'categories' ? <TouchableOpacity style={styles.searchButton} onPress={() => { setCategorySearchOpen(value => !value); setCategoryQuery(''); }} accessibilityRole="button" accessibilityLabel="搜索记账分类"><Ionicons name={categorySearchOpen ? 'close' : 'search-outline'} size={18} color={Colors.textSecondary} /></TouchableOpacity> : null}
             </View>
+            {mode === 'categories' && categorySearchOpen ? <TextInput style={styles.categorySearch} value={categoryQuery} onChangeText={setCategoryQuery} placeholder="搜索分类名称" accessibilityLabel="分类搜索关键词" /> : null}
             {mode === 'categories' ? <CategoryGrid categories={currentCategories} selectedCategoryId={selectedCategory?.id || ''}
-              onOpenSettings={openCategorySettings}
+              onOpenSettings={openCategorySettings} searching={!!categoryQuery.trim()}
               onSelectCategory={category => { setSelectedCategory(category); setSelectedId(null); setNotice(''); setSaveError(''); }} scrollEnabled={true} />
               : <EntryReuseList mode={mode} entries={mode === 'recent' ? recentEntries : currentTemplates} selectedId={selectedId} onSelect={selectContent} scrollEnabled={true} />}
           </View>
@@ -166,6 +177,8 @@ const styles = StyleSheet.create({
   cancelBtn: { position: 'absolute', right: 12, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, cancelText: { fontSize: 14, color: Colors.textDark },
   settingsBtn: { position: 'absolute', left: 12, minHeight: 44, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
   hidden: { display: 'none' },
+  searchButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
+  categorySearch: { fontSize: 16, minHeight: 40, backgroundColor: '#F6F7F8', marginHorizontal: 16, marginBottom: 4, paddingHorizontal: 12, borderRadius: 8 },
   selector: { flex: 1, minHeight: 0 },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 4 },
   modeButton: { minHeight: 36, minWidth: 54, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18 }, modeActive: { backgroundColor: '#FFF4BF' },

@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
 import { Category, Transaction } from '../types';
+import { cleanTags } from './advanced';
 import { localDateString } from './calendar';
 
 export interface CsvPreview {
@@ -28,7 +29,7 @@ export function parseLedgerCSV(text: string, categories: Category[], existing: T
   const index = (aliases: string[]) => names.findIndex(name => aliases.includes(name));
   const columns = { type: index(['类型', '收支', 'type']), category: index(['分类', 'category']),
     amount: index(['金额', 'amount']), date: index(['日期', 'date']), remark: index(['备注', 'remark', 'note']),
-    id: index(['id']), createdAt: index(['创建时间', 'createdat']) };
+    tags: index(['标签', 'tags']), bookId: index(['账本id', 'bookid']), id: index(['id']), createdAt: index(['创建时间', 'createdat']) };
   if (['type', 'amount', 'date'].some(key => columns[key as keyof typeof columns] < 0)) {
     throw new Error('缺少“类型、金额、日期”列。请下载示例，或使用本软件导出的 CSV。');
   }
@@ -51,13 +52,14 @@ export function parseLedgerCSV(text: string, categories: Category[], existing: T
       const rawDate = get('date');
       if (!/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(rawDate)) throw new Error('日期格式应为 YYYY-MM-DD');
       const [y, m, d] = rawDate.split(/[-/]/).map(Number);
-      const actual = new Date(y, m - 1, d, 12);
-      if (y < 1900 || y > 2100 || actual.getFullYear() !== y || actual.getMonth() !== m - 1 || actual.getDate() !== d) throw new Error('日期无效');
+      const actual = new Date(2000, 0, 1, 12); actual.setFullYear(y, m - 1, d);
+      if (y < 1 || y > 9999 || actual.getFullYear() !== y || actual.getMonth() !== m - 1 || actual.getDate() !== d) throw new Error('日期无效');
       const date = localDateString(actual);
       const name = get('category') || '其它';
       const remark = get('remark');
       if (name.length > 40 || remark.length > 500 || get('id').length > 200) throw new Error('分类、备注或 ID 过长');
-      const key = JSON.stringify([type, amount, date, name, remark]);
+      const tags = cleanTags(get('tags')); const bookId = get('bookId') || undefined;
+      const key = JSON.stringify(tags.length || bookId ? [type, amount, date, name, remark, tags, bookId] : [type, amount, date, name, remark]);
       const occurrence = (occurrences.get(key) || 0) + 1;
       occurrences.set(key, occurrence);
       const id = get('id') || `csv_${fingerprint(key)}_${occurrence}`;
@@ -69,7 +71,7 @@ export function parseLedgerCSV(text: string, categories: Category[], existing: T
         knownCategories.push(category); preview.categories.push(category);
       }
       const created = Number(get('createdAt'));
-      preview.transactions.push({ id, type, amount, date, remark, categoryId: category.id, categoryName: category.name,
+      preview.transactions.push({ id, type, amount, date, remark, tags, bookId, categoryId: category.id, categoryName: category.name,
         categoryIcon: category.icon, categoryColor: category.color, createdAt: Number.isSafeInteger(created) && created > 0 ? created : Date.now() + i });
       seen.add(id);
     } catch (error) {
@@ -81,8 +83,8 @@ export function parseLedgerCSV(text: string, categories: Category[], existing: T
 }
 
 export function transactionsCSV(rows: Transaction[]): string {
-  return '\uFEFF' + Papa.unparse({ fields: ['ID', '类型', '分类', '金额', '日期', '备注', '创建时间'],
-    data: rows.map(tx => [tx.id, tx.type === 'expense' ? '支出' : '收入', tx.categoryName, tx.amount.toFixed(2), tx.date, tx.remark, tx.createdAt]) },
+  return '\uFEFF' + Papa.unparse({ fields: ['ID', '类型', '分类', '金额', '日期', '备注', '创建时间', '标签', '账本ID'],
+    data: rows.map(tx => [tx.id, tx.type === 'expense' ? '支出' : '收入', tx.categoryName, tx.amount.toFixed(2), tx.date, tx.remark, tx.createdAt, (tx.tags || []).join(' '), tx.bookId || 'default']) },
   { escapeFormulae: true, newline: '\r\n', quotes: true });
 }
 

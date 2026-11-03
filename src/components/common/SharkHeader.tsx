@@ -16,24 +16,24 @@ interface SharkHeaderProps {
 export const SharkHeader: React.FC<SharkHeaderProps> = ({
   onOpenMonthPicker, onOpenBudgetModal, onOpenExportModal, onOpenBooks, onOpenCharts,
 }) => {
-  const { currentYear, currentMonth, monthlySummary, budget } = useBookkeeping();
+  const { currentYear, currentMonth, monthlySummary, budget, preferences, updatePreferences, money } = useBookkeeping();
   const actions = [
     { label: '账单', icon: 'receipt-outline' as const, onPress: onOpenMonthPicker, hint: '选择账单月份' },
-    { label: '预算', icon: 'wallet-outline' as const, onPress: onOpenBudgetModal, hint: budget > 0 ? `本月预算 ${budget.toFixed(2)} 元` : '设置本月预算' },
+    { label: '预算', icon: 'wallet-outline' as const, onPress: onOpenBudgetModal, hint: budget > 0 ? `本月预算 ${money(budget)} 元` : '设置本月预算' },
     { label: '账本', icon: 'albums-outline' as const, onPress: onOpenBooks, hint: '查看月度账本' },
     { label: '统计', icon: 'pie-chart-outline' as const, onPress: onOpenCharts, hint: '查看收支图表' },
     { label: '更多', icon: 'ellipsis-horizontal' as const, onPress: onOpenExportModal, hint: '打开设置与导出' },
   ];
 
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, { backgroundColor: preferences.accent }]}>
       <SafeAreaView edges={['top', 'left', 'right']}>
         <View style={styles.titleBar}>
           <TouchableOpacity style={styles.profile} onPress={onOpenExportModal} accessibilityRole="button" accessibilityLabel="打开我的与设置">
             <Ionicons name="happy-outline" size={24} color={Colors.textDark} />
           </TouchableOpacity>
           <Text style={styles.title}>鲨鱼记账</Text>
-          <View style={styles.profile} />
+          <TouchableOpacity style={styles.profile} onPress={() => updatePreferences({ hideAmounts: !preferences.hideAmounts })} accessibilityRole="button" accessibilityLabel={preferences.hideAmounts ? '显示金额' : '隐藏金额'}><Ionicons name={preferences.hideAmounts ? 'eye-off-outline' : 'eye-outline'} size={22} color="#555555" /></TouchableOpacity>
         </View>
         <View style={styles.overview}>
           <TouchableOpacity style={styles.monthColumn} onPress={onOpenMonthPicker} accessibilityRole="button" accessibilityLabel={`选择账单月份 ${currentYear}年${currentMonth}月`}>
@@ -46,11 +46,11 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({
           <View style={styles.divider} />
           <View style={styles.stat}>
             <Text style={styles.label}>收入</Text>
-            <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>{monthlySummary.totalIncome.toFixed(2)}</Text>
+            <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>{money(monthlySummary.totalIncome)}</Text>
           </View>
           <View style={styles.stat}>
             <Text style={styles.label}>支出</Text>
-            <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>{monthlySummary.totalExpense.toFixed(2)}</Text>
+            <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit>{money(monthlySummary.totalExpense)}</Text>
           </View>
         </View>
         <View style={styles.tools}>

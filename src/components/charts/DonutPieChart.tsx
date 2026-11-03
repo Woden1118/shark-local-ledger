@@ -17,7 +17,7 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
   totalAmount,
   type,
 }) => {
-  const { triggerHaptic } = useBookkeeping();
+  const { triggerHaptic, money } = useBookkeeping();
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const selectedIdx = data.findIndex((stat) => stat.categoryId === selectedCategoryId);
 
@@ -156,7 +156,7 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
                 {activeStat.percentage.toFixed(1)}%
               </Text>
               <Text style={styles.centerAmount} numberOfLines={1}>
-                ¥{activeStat.amount.toFixed(2)}
+                ¥{money(activeStat.amount)}
               </Text>
             </>
           ) : (
@@ -165,7 +165,7 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
                 {type === 'expense' ? '总支出' : '总收入'}
               </Text>
               <Text style={styles.centerTotalAmount} numberOfLines={1}>
-                ¥{totalAmount.toFixed(2)}
+                ¥{money(totalAmount)}
               </Text>
               <Text style={styles.centerHint}>点击查看</Text>
             </>

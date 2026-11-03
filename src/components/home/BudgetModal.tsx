@@ -19,7 +19,8 @@ interface BudgetModalProps {
 }
 
 export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) => {
-  const { currentYear, currentMonth, budget, updateBudget, monthlySummary } = useBookkeeping();
+  const { currentYear, currentMonth, budget, updateBudget, monthlySummary, money, preferences } = useBookkeeping();
+  const [error, setError] = useState('');
   const [val, setVal] = useState<string>(budget.toString());
 
   // A budget is stored per month. Refresh the field every time the sheet opens
@@ -31,11 +32,9 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
   }, [visible, budget]);
 
   const handleSave = () => {
-    const num = parseFloat(val);
-    if (!isNaN(num) && num >= 0) {
-      updateBudget(num);
-    }
-    onClose();
+    if (!/^\d+(\.\d{1,2})?$/.test(val.trim()) || Number(val) > 99999999.99) { setError('请输入有效预算金额，最多两位小数；填写 0 可取消预算'); return; }
+    try { updateBudget(Number(val)); setError(''); onClose(); }
+    catch { setError('预算未能保存，请重试'); }
   };
 
   return (
@@ -53,7 +52,7 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
                 </Text>
 
                 <Text style={styles.subInfo}>
-                  本月当前已支出: ¥{monthlySummary.totalExpense.toFixed(2)}
+                  本月当前已支出: ¥{money(monthlySummary.totalExpense)}
                 </Text>
 
                 <View style={styles.inputContainer}>
@@ -71,11 +70,12 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
                   />
                 </View>
 
+                {error ? <Text style={{ color: '#B42318', fontSize: 12, marginBottom: 8 }} accessibilityRole="alert">{error}</Text> : null}
                 <View style={styles.btnRow}>
                   <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
                     <Text style={styles.cancelText}>取消</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
+                  <TouchableOpacity style={[styles.saveBtn, { backgroundColor: preferences.accent }]} onPress={handleSave} accessibilityRole="button" accessibilityLabel="保存月度预算">
                     <Text style={styles.saveText}>保存</Text>
                   </TouchableOpacity>
                 </View>

@@ -1,59 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
-const { DatabaseSync } = require('node:sqlite');
 
 // Use isolated browser storage and real in-memory SQLite, never a user's ledger.
-function fixture(platform) {
-  const stored = new Map();
-  let failWrites = false;
-  const sqlite = new DatabaseSync(':memory:');
-  const adapter = {
-    execSync: sql => sqlite.exec(sql),
-    runSync(sql, params = []) {
-      if (failWrites && (sql.startsWith('UPDATE templates') || sql.startsWith('DELETE FROM categories'))) throw new Error('Fixture write failure');
-      return sqlite.prepare(sql).run(...params);
-    },
-    getAllSync: (sql, params = []) => sqlite.prepare(sql).all(...params),
-    getFirstSync: (sql, params = []) => sqlite.prepare(sql).get(...params) ?? null,
-    withTransactionSync(callback) {
-      sqlite.exec('BEGIN');
-      try { callback(); sqlite.exec('COMMIT'); }
-      catch (error) { sqlite.exec('ROLLBACK'); throw error; }
-    },
-  };
-  const storage = {
-    getItem: key => stored.get(key) ?? null,
-    setItem(key, value) {
-      if (failWrites) throw new Error('Fixture storage full');
-      stored.set(key, value);
-    },
-  };
-  function loadDatabase() {
-    const cache = new Map();
-    function load(file) {
-      if (cache.has(file)) return cache.get(file);
-      const exports = {};
-      cache.set(file, exports);
-      const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-      }).outputText;
-      vm.runInNewContext(code, {
-        exports, Date, Map, Set, console, window: { localStorage: storage },
-        require(specifier) {
-          if (specifier === 'expo-sqlite') return { openDatabaseSync: () => adapter };
-          if (specifier === 'react-native') return { Platform: { OS: 'ios' } };
-          return specifier.startsWith('.') ? load(path.resolve(path.dirname(file), specifier + '.ts')) : require(specifier);
-        },
-      }, { filename: file });
-      return exports;
-    }
-    return load(path.resolve(__dirname, `../src/database/${platform === 'web' ? 'db.web' : 'db'}.ts`));
-  }
-  return { loadDatabase, setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
-}
+const fixture = require('./ledger-fixture.cjs');
 
 for (const platform of ['web', 'native']) {
   const test = fixture(platform);

@@ -18,22 +18,25 @@ import {
 import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
 import { validateCategoryName } from '../utils/categoryManagement';
+import { billingRange, isLedgerDate, cleanTags, mergeLedgerSetting, parseArray, parsePreferences } from '../utils/advanced';
 
 const DB_NAME = 'shark_bookkeeping.db';
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 let databasePreparation: Promise<void> | null = null;
 
-type TransactionRow = Omit<Transaction, 'amount'> & {
+type TransactionRow = Omit<Transaction, 'amount' | 'tags'> & {
   amount?: number | null;
   amountCents?: number | null;
+  tags?: string | null;
 };
 
 type CategoryRow = Category & { isCustom?: number | boolean };
 
-type TemplateRow = Omit<TransactionTemplate, 'amount'> & {
+type TemplateRow = Omit<TransactionTemplate, 'amount' | 'tags'> & {
   amount?: number | null;
   amountCents?: number | null;
+  tags?: string | null;
 };
 
 export interface ImportPreview {
@@ -41,6 +44,7 @@ export interface ImportPreview {
   categories: number;
   templates: number;
   budgets: number;
+  settings: number;
   skipped: number;
 }
 
@@ -50,7 +54,7 @@ export interface ImportPreview {
  * Native platforms can continue opening the database synchronously.
  */
 export async function prepareDatabase(): Promise<void> {
-  if (Platform.OS !== 'web') return;
+  if (Platform.OS !== 'web') { getDatabase(); return; }
 
   if (!databasePreparation) {
     databasePreparation = (async () => {
@@ -64,8 +68,8 @@ export async function prepareDatabase(): Promise<void> {
 
 export function getDatabase(): SQLite.SQLiteDatabase {
   if (!dbInstance) {
-    dbInstance = SQLite.openDatabaseSync(DB_NAME);
-    initDatabase(dbInstance);
+    const candidate = SQLite.openDatabaseSync(DB_NAME);
+    try { initDatabase(candidate); dbInstance = candidate; } catch (error) { try { candidate.closeSync(); } catch { /* Preserve the original initialization error. */ } throw error; }
   }
   return dbInstance;
 }
@@ -91,6 +95,10 @@ function initDatabase(db: SQLite.SQLiteDatabase) {
   ensureColumn(db, 'budgets', 'amountCents', 'INTEGER');
   ensureColumn(db, 'templates', 'amountCents', 'INTEGER');
   ensureColumn(db, 'templates', 'updatedAt', 'INTEGER');
+  for (const table of ['transactions', 'templates'] as const) {
+    ensureColumn(db, table, 'bookId', "TEXT DEFAULT 'default'");
+    ensureColumn(db, table, 'tags', "TEXT DEFAULT '[]'");
+  }
 
   db.runSync(
     'UPDATE transactions SET amountCents = ROUND(amount * 100) WHERE amountCents IS NULL;'
@@ -149,6 +157,8 @@ function mapTransaction(row: TransactionRow): Transaction {
     categoryIcon: String(row.categoryIcon),
     categoryColor: String(row.categoryColor),
     remark: String(row.remark || ''),
+    bookId: row.bookId || 'default',
+    tags: cleanTags((() => { try { return JSON.parse(row.tags || '[]'); } catch { return []; } })()),
     date: String(row.date),
     createdAt: Number(row.createdAt || Date.now()),
     updatedAt: row.updatedAt == null ? undefined : Number(row.updatedAt),
@@ -179,6 +189,8 @@ function mapTemplate(row: TemplateRow): TransactionTemplate {
     categoryIcon: String(row.categoryIcon),
     categoryColor: String(row.categoryColor),
     remark: String(row.remark || ''),
+    bookId: row.bookId || 'default',
+    tags: cleanTags((() => { try { return JSON.parse(row.tags || '[]'); } catch { return []; } })()),
     createdAt: Number(row.createdAt || Date.now()),
     updatedAt: row.updatedAt == null ? undefined : Number(row.updatedAt),
   };
@@ -234,7 +246,10 @@ export function updateCategory(data: Pick<Category, 'id' | 'name' | 'icon' | 'co
 }
 
 export function deleteCategory(id: string): void {
-  getDatabase().runSync('DELETE FROM categories WHERE id = ?;', [id]);
+  getDatabase().withTransactionSync(() => {
+    getDatabase().runSync('DELETE FROM categories WHERE id = ?;', [id]);
+    setSetting('ledger.deletedCategories', JSON.stringify([...new Set([...parseArray<string>(getSetting('ledger.deletedCategories')), id])]));
+  });
 }
 
 export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Transaction {
@@ -243,7 +258,7 @@ export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Tra
   const now = Date.now();
   const cents = toCents(data.amount);
   db.runSync(
-    'INSERT INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+    'INSERT INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt, bookId, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
     [
       id,
       fromCents(cents),
@@ -257,16 +272,18 @@ export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Tra
       data.date,
       now,
       now,
+      data.bookId || getActiveBookId(),
+      JSON.stringify(cleanTags(data.tags)),
     ]
   );
-  return { ...data, amount: fromCents(cents), id, createdAt: now, updatedAt: now };
+  return { ...data, bookId: data.bookId || getActiveBookId(), tags: cleanTags(data.tags), amount: fromCents(cents), id, createdAt: now, updatedAt: now };
 }
 
 export function updateTransaction(tx: Transaction): void {
   const db = getDatabase();
   const cents = toCents(tx.amount);
   db.runSync(
-    'UPDATE transactions SET amount = ?, amountCents = ?, type = ?, categoryId = ?, categoryName = ?, categoryIcon = ?, categoryColor = ?, remark = ?, date = ?, updatedAt = ? WHERE id = ?;',
+    'UPDATE transactions SET amount = ?, amountCents = ?, type = ?, categoryId = ?, categoryName = ?, categoryIcon = ?, categoryColor = ?, remark = ?, date = ?, updatedAt = ?, bookId = ?, tags = ? WHERE id = ?;',
     [
       fromCents(cents),
       cents,
@@ -278,13 +295,15 @@ export function updateTransaction(tx: Transaction): void {
       tx.remark || '',
       tx.date,
       Date.now(),
+      tx.bookId || getActiveBookId(),
+      JSON.stringify(cleanTags(tx.tags)),
       tx.id,
     ]
   );
 }
 
-export function getAllTransactions(): Transaction[] {
-  return getDatabase().getAllSync<TransactionRow>('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;').map(mapTransaction);
+export function getAllTransactions(allBooks = false): Transaction[] {
+  return getDatabase().getAllSync<TransactionRow>('SELECT * FROM transactions' + (allBooks ? '' : " WHERE COALESCE(bookId, 'default') = ?") + ' ORDER BY date DESC, createdAt DESC;', allBooks ? [] : [getActiveBookId()]).map(mapTransaction);
 }
 
 export function getTransaction(id: string): Transaction | null {
@@ -299,7 +318,7 @@ export function deleteTransaction(id: string): void {
 export function restoreTransaction(tx: Transaction): void {
   const cents = toCents(tx.amount);
   getDatabase().runSync(
-    'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+    'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt, bookId, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
     [
       tx.id,
       fromCents(cents),
@@ -313,22 +332,24 @@ export function restoreTransaction(tx: Transaction): void {
       tx.date,
       tx.createdAt,
       tx.updatedAt || Date.now(),
+      tx.bookId || getActiveBookId(),
+      JSON.stringify(cleanTags(tx.tags)),
     ]
   );
 }
 
 function sumCents(type: TransactionType, dateClause: string, params: any[]): number {
   const row = getDatabase().getFirstSync<{ total: number | null }>(
-    'SELECT SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS total FROM transactions WHERE type = ? AND ' + dateClause + ';',
-    [type, ...params]
+    'SELECT SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS total FROM transactions WHERE COALESCE(bookId, \'default\') = ? AND type = ? AND ' + dateClause + ';',
+    [getActiveBookId(), type, ...params]
   );
   return Number(row?.total || 0);
 }
 
 export function getMonthlySummary(year: number, month: number): MonthlySummary {
-  const prefix = year + '-' + month.toString().padStart(2, '0') + '%';
-  const expense = sumCents('expense', 'date LIKE ?', [prefix]);
-  const income = sumCents('income', 'date LIKE ?', [prefix]);
+  const range = billingRange(year, month, getCycleStartDay());
+  const expense = sumCents('expense', 'date >= ? AND date <= ?', [range.start, range.end]);
+  const income = sumCents('income', 'date >= ? AND date <= ?', [range.start, range.end]);
   return {
     year,
     month,
@@ -339,10 +360,10 @@ export function getMonthlySummary(year: number, month: number): MonthlySummary {
 }
 
 export function getGroupedTransactions(year: number, month: number): DayGroup[] {
-  const prefix = year + '-' + month.toString().padStart(2, '0') + '%';
+  const range = billingRange(year, month, getCycleStartDay());
   const rows = getDatabase().getAllSync<TransactionRow>(
-    'SELECT * FROM transactions WHERE date LIKE ? ORDER BY date DESC, createdAt DESC;',
-    [prefix]
+    "SELECT * FROM transactions WHERE COALESCE(bookId, 'default') = ? AND date >= ? AND date <= ? ORDER BY date DESC, createdAt DESC;",
+    [getActiveBookId(), range.start, range.end]
   );
   const groups = new Map<string, DayGroup>();
   for (const row of rows) {
@@ -384,8 +405,8 @@ export function getCategoryStats(
     amount: number | null;
     count: number;
   }>(
-    'SELECT categoryId, categoryName, categoryIcon, categoryColor, SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS amountCents, COUNT(*) AS count FROM transactions WHERE type = ? AND date >= ? AND date <= ? GROUP BY categoryId, categoryName, categoryIcon, categoryColor ORDER BY amountCents DESC;',
-    [type, range.start, range.end]
+    'SELECT categoryId, categoryName, categoryIcon, categoryColor, SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS amountCents, COUNT(*) AS count FROM transactions WHERE COALESCE(bookId, \'default\') = ? AND type = ? AND date >= ? AND date <= ? GROUP BY categoryId, categoryName, categoryIcon, categoryColor ORDER BY amountCents DESC;',
+    [getActiveBookId(), type, range.start, range.end]
   );
   const total = rows.reduce((sum, row) => sum + Number(row.amountCents || 0), 0);
   return rows.map((row) => ({
@@ -407,15 +428,17 @@ export function getTrendData(
 ): { points: TrendPoint[]; total: number; avg: number } {
   const range = getDateRangeForPeriod(period, dateRef);
   const rows = getDatabase().getAllSync<{ date: string; amountCents: number | null }>(
-    'SELECT date, SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS amountCents FROM transactions WHERE type = ? AND date >= ? AND date <= ? GROUP BY date ORDER BY date ASC;',
-    [type, range.start, range.end]
+    'SELECT date, SUM(CASE WHEN amountCents IS NOT NULL THEN amountCents ELSE ROUND(amount * 100) END) AS amountCents FROM transactions WHERE COALESCE(bookId, \'default\') = ? AND type = ? AND date >= ? AND date <= ? GROUP BY date ORDER BY date ASC;',
+    [getActiveBookId(), type, range.start, range.end]
   );
   const byDate = new Map(rows.map((row) => [row.date, Number(row.amountCents || 0)]));
   const points: TrendPoint[] = [];
   let totalCents = 0;
   let count = 0;
-  const start = new Date(range.start);
-  const end = new Date(range.end);
+  const [sy, sm, sd] = range.start.split('-').map(Number);
+  const [ey, em, ed] = range.end.split('-').map(Number);
+  const start = new Date(sy, sm - 1, sd, 12);
+  const end = new Date(ey, em - 1, ed, 12);
   const today = new Date();
   const todayStr = today.getFullYear() + '-' + (today.getMonth() + 1).toString().padStart(2, '0') + '-' + today.getDate().toString().padStart(2, '0');
   for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
@@ -450,18 +473,13 @@ export function getDateRangeForPeriod(
       end: sunday.getFullYear() + '-' + pad(sunday.getMonth() + 1) + '-' + pad(sunday.getDate()),
     };
   }
-  if (period === 'month') {
-    const first = new Date(y, m - 1, 1);
-    const last = new Date(y, m, 0);
-    return {
-      start: first.getFullYear() + '-' + pad(first.getMonth() + 1) + '-01',
-      end: last.getFullYear() + '-' + pad(last.getMonth() + 1) + '-' + pad(last.getDate()),
-    };
-  }
+  if (period === 'month') return billingRange(y, m, getCycleStartDay());
+
   return { start: y + '-01-01', end: y + '-12-31' };
 }
 
 export function getBudget(yearMonth: string): number {
+  yearMonth = scopedBudgetKey(yearMonth);
   const row = getDatabase().getFirstSync<{ amount?: number | null; amountCents?: number | null }>(
     'SELECT amount, amountCents FROM budgets WHERE yearMonth = ?;',
     [yearMonth]
@@ -470,6 +488,7 @@ export function getBudget(yearMonth: string): number {
 }
 
 export function setBudget(yearMonth: string, amount: number): void {
+  yearMonth = scopedBudgetKey(yearMonth);
   const cents = Math.max(0, toCents(amount));
   const db = getDatabase();
   if (cents === 0) {
@@ -482,11 +501,9 @@ export function setBudget(yearMonth: string, amount: number): void {
   );
 }
 
-export function getTemplates(type?: TransactionType): TransactionTemplate[] {
-  const rows = type
-    ? getDatabase().getAllSync<TemplateRow>('SELECT * FROM templates WHERE type = ? ORDER BY updatedAt DESC, createdAt DESC;', [type])
-    : getDatabase().getAllSync<TemplateRow>('SELECT * FROM templates ORDER BY updatedAt DESC, createdAt DESC;');
-  return rows.map(mapTemplate);
+export function getTemplates(type?: TransactionType, allBooks = false): TransactionTemplate[] {
+  const clauses = [!allBooks ? "COALESCE(bookId, 'default') = ?" : '', type ? 'type = ?' : ''].filter(Boolean);
+  return getDatabase().getAllSync<TemplateRow>('SELECT * FROM templates' + (clauses.length ? ' WHERE ' + clauses.join(' AND ') : '') + ' ORDER BY updatedAt DESC, createdAt DESC;', [...(allBooks ? [] : [getActiveBookId()]), ...(type ? [type] : [])]).map(mapTemplate);
 }
 
 export function addTemplate(
@@ -497,8 +514,8 @@ export function addTemplate(
   const now = Date.now();
   const cents = toCents(data.amount);
   db.runSync(
-    'INSERT INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
-    [id, data.name.trim(), fromCents(cents), cents, data.type, data.categoryId, data.categoryName, data.categoryIcon, data.categoryColor, data.remark || '', now, now]
+    'INSERT INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt, bookId, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+    [id, data.name.trim(), fromCents(cents), cents, data.type, data.categoryId, data.categoryName, data.categoryIcon, data.categoryColor, data.remark || '', now, now, data.bookId || getActiveBookId(), JSON.stringify(cleanTags(data.tags))]
   );
   return { ...data, id, amount: fromCents(cents), createdAt: now, updatedAt: now };
 }
@@ -526,13 +543,14 @@ export function exportToJSON(): string {
   const db = getDatabase();
   const transactions = db.getAllSync<TransactionRow>('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC;').map(mapTransaction);
   const categories = getCategories();
-  const templates = getTemplates();
+  const templates = getTemplates(undefined, true);
+  const settings = getAppSettings().filter(item => item.key.startsWith('ledger.'));
   const budgets = db.getAllSync<{ yearMonth: string; amount?: number; amountCents?: number }>('SELECT * FROM budgets ORDER BY yearMonth ASC;').map((row) => ({
     yearMonth: row.yearMonth,
     amount: fromCents(amountCentsFromRow(row)),
   }));
   return JSON.stringify(
-    { version: '3.0', exportDate: new Date().toISOString(), transactions, categories, templates, budgets },
+    { version: '4.0', exportDate: new Date().toISOString(), transactions, categories, templates, budgets, settings },
     null,
     2
   );
@@ -548,7 +566,7 @@ function validTransaction(value: any): boolean {
       typeof value.id === 'string' &&
       (value.type === 'expense' || value.type === 'income') &&
       typeof value.categoryId === 'string' &&
-      typeof value.date === 'string' &&
+      isLedgerDate(value.date) &&
       parseImportedCents(value.amount, value.amountCents) !== null
   );
 }
@@ -573,13 +591,14 @@ export function previewImportJSON(jsonString: string): ImportPreview {
     const budgets = Array.isArray(data.budgets) ? data.budgets : [];
     return {
       transactions: transactions.filter(validTransaction).length,
+      settings: (Array.isArray(data.settings) ? data.settings : []).filter((item: any) => item && typeof item.key === 'string' && item.key.startsWith('ledger.') && typeof item.value === 'string').length,
       categories: categories.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string').length,
       templates: templates.filter(validTemplate).length,
       budgets: budgets.filter((item: any) => item && typeof item.yearMonth === 'string' && parseImportedCents(item.amount, item.amountCents) !== null).length,
       skipped: transactions.filter((item: any) => !validTransaction(item)).length + templates.filter((item: any) => !validTemplate(item)).length,
     };
   } catch {
-    return { transactions: 0, categories: 0, templates: 0, budgets: 0, skipped: 0 };
+    return { transactions: 0, categories: 0, templates: 0, budgets: 0, settings: 0, skipped: 0 };
   }
 }
 
@@ -603,16 +622,16 @@ export function importFromJSON(jsonString: string): boolean {
         if (!validTransaction(item)) continue;
         const cents = parseImportedCents(item.amount, item.amountCents)!;
         db.runSync(
-          'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
-          [item.id, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', item.date, Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
+          'INSERT OR REPLACE INTO transactions (id, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, date, createdAt, updatedAt, bookId, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+          [item.id, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', item.date, Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now()), typeof item.bookId === 'string' ? item.bookId : getActiveBookId(), JSON.stringify(cleanTags(item.tags))]
         );
       }
       for (const item of templates) {
         if (!validTemplate(item)) continue;
         const cents = parseImportedCents(item.amount, item.amountCents)!;
         db.runSync(
-          'INSERT OR REPLACE INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
-          [item.id, item.name, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now())]
+          'INSERT OR REPLACE INTO templates (id, name, amount, amountCents, type, categoryId, categoryName, categoryIcon, categoryColor, remark, createdAt, updatedAt, bookId, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+          [item.id, item.name, fromCents(cents), cents, item.type, item.categoryId, item.categoryName || '其它', item.categoryIcon || 'ellipsis-horizontal-outline', item.categoryColor || '#78909C', item.remark || '', Number(item.createdAt || Date.now()), Number(item.updatedAt || Date.now()), typeof item.bookId === 'string' ? item.bookId : getActiveBookId(), JSON.stringify(cleanTags(item.tags))]
         );
       }
       for (const item of budgets) {
@@ -621,6 +640,11 @@ export function importFromJSON(jsonString: string): boolean {
         if (cents === null || cents <= 0) continue;
         db.runSync('INSERT OR REPLACE INTO budgets (yearMonth, amount, amountCents) VALUES (?, ?, ?);', [item.yearMonth, fromCents(cents), cents]);
       }
+      for (const item of Array.isArray(data.settings) ? data.settings : []) {
+        if (!item || typeof item.key !== 'string' || !item.key.startsWith('ledger.') || typeof item.value !== 'string') continue;
+        setSetting(item.key, mergeLedgerSetting(item.key, getSetting(item.key), item.value));
+      }
+      for (const id of parseArray<string>(getSetting('ledger.deletedCategories'))) db.runSync('DELETE FROM categories WHERE id = ?;', [id]);
     });
     return true;
   } catch (error) {
@@ -630,5 +654,16 @@ export function importFromJSON(jsonString: string): boolean {
 }
 
 export function clearAllData(): void {
-  getDatabase().execSync('DELETE FROM transactions; DELETE FROM budgets; DELETE FROM templates;');
+  getDatabase().execSync("DELETE FROM transactions; DELETE FROM budgets; DELETE FROM templates; DELETE FROM settings WHERE key IN ('ledger.recurring', 'ledger.categoryBudgets');");
 }
+
+export function getActiveBookId(): string { return getSetting('ledger.activeBook', 'default'); }
+export function getCycleStartDay(): number { return parsePreferences(getSetting('ledger.preferences', '{}')).startDay; }
+function scopedBudgetKey(yearMonth: string): string { const book = getActiveBookId(); return book === 'default' ? yearMonth : book + ':' + yearMonth; }
+export function reorderCategories(ids: string[]): void {
+  const categories = getCategories();
+  if (ids.length !== new Set(ids).size || ids.some(id => !categories.some(category => category.id === id))) throw new Error('分类顺序无效');
+  getDatabase().withTransactionSync(() => { ids.forEach((id, index) => getDatabase().runSync('UPDATE categories SET sortOrder = ? WHERE id = ?;', [index + 1, id])); });
+}
+
+export function restoreTransactions(transactions: Transaction[]): void { getDatabase().withTransactionSync(() => transactions.forEach(restoreTransaction)); }

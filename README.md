@@ -2,9 +2,15 @@
 
 基于 Expo SDK 57、React Native 和 Expo Router 的本地记账应用。当前主要交付可安装到 iPhone 桌面的离线网页版（PWA），无需 Apple Developer 账号；原生 Expo 入口也保留。
 
+## 完整记账功能
+
+本轮统一补充收支日历、独立账本、分类预算、定时规则、标签、分类搜索/排序、分类排行明细联动、隐藏金额、四种主色、自定义账期、每日提醒与本机隐私锁；同时优化短屏和横屏记账、文件导入和完整备份恢复。
+
+详细功能对照、入口、实现边界和验收方式见 [功能对照与验收](docs/shark-feature-audit.md)。定时账单在打开应用时补记；关闭后的每日提醒可通过系统日历管理。隐私锁保护界面，不会加密本机数据或导出文件。
+
 ## iPhone 安装离线网页版
 
-安装地址：[鲨鱼本地记账](https://shark-local-ledger.tartwood8.chatgpt.site)。当前为公开免登录站点；账单仍仅保存在设备，不会随站点公开。
+安装地址：[鲨鱼本地记账](https://shark-local-ledger.woden1118.chatgpt.site)。当前为公开免登录站点；账单仍仅保存在设备，不会随站点公开。
 
 1. 首次保持联网，用 **Safari** 打开正式 HTTPS 安装地址。
 2. 点 Safari 的**分享 → 添加到主屏幕**；若有“作为网页 App 打开”开关，请开启，再点“添加”。
@@ -15,7 +21,7 @@
 
 首次安装和下载新版本需要网络，离线就绪后日常记账无需电脑运行或网络连接。有新版本时，在“我的”点“更新并重新打开”；更新不清空账本。
 
-如果 Safari 或 Edge 在页面加载前显示“无法打开页面”或 `ERR_FAILED`，请记录具体错误并检查此域名的网络连通性。当前站点已免登录，网络、DNS 或 TLS 问题仍可能阻止浏览器到达站点。若能打开页面但离线组件异常，可联网访问[修复入口](https://shark-local-ledger.tartwood8.chatgpt.site/repair.html)更新组件。不要清理网站数据，以免删除本地账本。
+如果 Safari 或 Edge 在页面加载前显示“无法打开页面”或 `ERR_FAILED`，请记录具体错误并检查此域名的网络连通性。当前站点已免登录，网络、DNS 或 TLS 问题仍可能阻止浏览器到达站点。若能打开页面但离线组件异常，可联网访问[修复入口](https://shark-local-ledger.woden1118.chatgpt.site/repair.html)更新组件。不要清理网站数据，以免删除本地账本。
 
 Safari 普通标签页会保留浏览器地址栏；添加到主屏幕后从桌面图标打开，才会以独立应用方式显示。系统状态栏与底部手势区域由 iOS 管理。已启用 iOS standalone 的边缘延伸配置并保留安全区，页面会根据可见视口、安全区域和软键盘调整大小；短屏或横屏时可滚动查看完整内容。首页参考手机记账应用：居中标题、黄色顶部、五个真实快捷入口、白色通栏账单列表与更紧凑的底部导航。账本为空时显示真实空态，不添加示例流水。
 
@@ -46,6 +52,7 @@ node scripts/verify-mobile-entry.cjs
 node scripts/verify-swipe.cjs
 node scripts/verify-entry-reuse.cjs
 npm run test:categories
+npm run test:advanced
 node scripts/verify-mobile-viewport.cjs
 node scripts/verify-pwa-runtime.cjs
 npm run preview:pwa
@@ -116,10 +123,10 @@ npx expo start --tunnel --port 8081
 - 月度预算、月度汇总和按日分组。
 - 周/月/年分类饼图、扇区高亮、走势和排行榜。
 - 常用记账模板、自定义分类。
-- CSV 导出、JSON 备份、粘贴 JSON 导入；导入按记录 ID 合并。
+- CSV 导出、完整 JSON 文件备份，支持本机文件和粘贴导入；导入按记录 ID 合并。
 - iPhone 系统分享；网页版直接下载备份文件。
 
-分类管理使用跨平台界面；粘贴导入目前支持 iPhone 与网页，Android 尚未做完整验收。系统预算通知尚未加入。
+分类管理和文件导入使用跨平台界面。网页和 SQLite 回归已验证；Android/iPhone 原生文件选择及系统通知需真机核对。提醒提供应用内提示及可导入系统日历的重复日程。
 
 ## 数据保存
 

@@ -22,6 +22,8 @@ export interface Transaction {
   remark: string;
   date: string; // YYYY-MM-DD
   createdAt: number; // timestamp in ms
+  bookId?: string;
+  tags?: string[];
   updatedAt?: number; // timestamp in ms; added in schema v2
 }
 
@@ -66,6 +68,8 @@ export interface Budget {
 
 /** A reusable quick-entry preset. Amount is represented in yuan in the UI/API. */
 export interface TransactionTemplate {
+  bookId?: string;
+  tags?: string[];
   id: string;
   name: string;
   amount: number;

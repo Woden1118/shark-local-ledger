@@ -1,5 +1,6 @@
+import { useBookkeeping } from '../../context/BookkeepingContext';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CategoryStat } from '../../types';
 import { Colors } from '../../constants/theme';
@@ -7,9 +8,11 @@ import { Colors } from '../../constants/theme';
 interface RankingListProps {
   data: CategoryStat[];
   type: 'expense' | 'income';
+  onCategoryPress?: (id: string) => void;
 }
 
-export const RankingList: React.FC<RankingListProps> = ({ data, type }) => {
+export const RankingList: React.FC<RankingListProps> = ({ data, type, onCategoryPress }) => {
+  const { money } = useBookkeeping();
   return (
     <View style={styles.container}>
       <Text style={styles.title}>
@@ -24,7 +27,7 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type }) => {
         data.map((item, index) => {
           const isExpense = type === 'expense';
           return (
-            <View key={item.categoryId} style={styles.rankItem}>
+            <TouchableOpacity key={item.categoryId} style={styles.rankItem} onPress={() => onCategoryPress?.(item.categoryId)} accessibilityRole="button" accessibilityLabel={`查看分类明细 ${item.categoryName}`}>
               {/* Category Icon */}
               <View
                 style={[
@@ -44,7 +47,7 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type }) => {
                 <View style={styles.nameRow}>
                   <Text style={styles.categoryName}>{item.categoryName}</Text>
                   <Text style={styles.percentText}>{item.percentage.toFixed(1)}%</Text>
-                  <Text style={styles.amountText}>{item.amount.toFixed(2)}</Text>
+                  <Text style={styles.amountText}>{money(item.amount)}</Text>
                 </View>
 
                 {/* Progress bar */}
@@ -62,7 +65,7 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type }) => {
                   />
                 </View>
               </View>
-            </View>
+            </TouchableOpacity>
           );
         })
       )}

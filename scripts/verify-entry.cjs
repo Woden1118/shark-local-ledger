@@ -16,6 +16,7 @@ const React = {
 };
 const native = Object.fromEntries(['View','Text','TouchableOpacity','TextInput','ScrollView'].map(name => [name,name]));
 native.StyleSheet = { create: value => value, hairlineWidth: 1 };
+native.useWindowDimensions = () => ({ width: 390, height: 844 });
 native.Keyboard = { dismiss() {} };
 const cache = new Map();
 function load(file) {

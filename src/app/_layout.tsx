@@ -3,6 +3,8 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { AppearanceRuntime } from '../components/features/AppearanceRuntime';
+import { PrivacyGate } from '../components/features/Privacy';
 import { BookkeepingProvider } from '../context/BookkeepingContext';
 import { prepareDatabase } from '../database/db';
 import { AppDialogHost } from '../components/common/AppDialog';
@@ -40,9 +42,10 @@ export default function RootLayout() {
       <PwaRuntime />
       {databaseReady ? (
         <BookkeepingProvider>
-          <Stack screenOptions={{ headerShown: false }}>
+          <AppearanceRuntime />
+          <PrivacyGate><Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
-          </Stack>
+          </Stack></PrivacyGate>
         </BookkeepingProvider>
       ) : (
         <View style={styles.loading}>

@@ -1,3 +1,4 @@
+import { useBookkeeping } from '../../context/BookkeepingContext';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Circle, Text as SvgText, Defs, LinearGradient, Stop } from 'react-native-svg';
@@ -20,6 +21,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
   type,
   averageLabel = '日均',
 }) => {
+  const { money } = useBookkeeping();
   const [chartWidth, setChartWidth] = useState(280);
   const chartHeight = 160;
   const paddingHorizontal = 24;
@@ -60,13 +62,13 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
       <View style={styles.summaryHeader}>
         <View>
           <Text style={styles.summaryText}>
-            {type === 'expense' ? '总支出' : '总收入'}: {total.toFixed(2)}
+            {type === 'expense' ? '总支出' : '总收入'}: {money(total)}
           </Text>
           <Text style={styles.summarySubText}>
-            {averageLabel}: {avg.toFixed(2)}
+            {averageLabel}: {money(avg)}
           </Text>
         </View>
-        <Text style={styles.maxIndicatorText}>{maxVal.toFixed(2)}</Text>
+        <Text style={styles.maxIndicatorText}>{money(maxVal)}</Text>
       </View>
 
       {/* SVG Canvas */}

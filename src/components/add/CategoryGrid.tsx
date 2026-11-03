@@ -16,6 +16,7 @@ interface CategoryGridProps {
   selectedCategoryId: string;
   onSelectCategory: (category: Category) => void;
   onOpenSettings: () => void;
+  searching?: boolean;
   scrollEnabled?: boolean;
 }
 
@@ -24,6 +25,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
   selectedCategoryId,
   onSelectCategory,
   onOpenSettings,
+  searching = false,
   scrollEnabled = true,
 }) => {
   const { triggerHaptic } = useBookkeeping();
@@ -45,8 +47,8 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
       {categories.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="folder-open-outline" size={28} color={Colors.textMuted} />
-          <Text style={styles.emptyTitle}>暂无可用分类</Text>
-          <Text style={styles.emptySubtitle}>点击下方“分类设置”添加分类</Text>
+          <Text style={styles.emptyTitle}>{searching ? '没有匹配的分类' : '暂无可用分类'}</Text>
+          <Text style={styles.emptySubtitle}>{searching ? '换个关键词，或进入分类设置' : '点击下方“分类设置”添加分类'}</Text>
         </View>
       ) : null}
         <View style={styles.grid}>

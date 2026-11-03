@@ -24,12 +24,12 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
     removeTransaction,
     undoRemoveTransaction,
     saveTemplateFromTransaction,
-    triggerHaptic,
+    triggerHaptic, money,
   } = useBookkeeping();
 
   const handleDelete = () => {
     onOpenChange(false);
-    Alert.alert('确认删除', `删除“${transaction.remark || transaction.categoryName}” ¥${transaction.amount.toFixed(2)}？`, [
+    Alert.alert('确认删除', `删除“${transaction.remark || transaction.categoryName}” ¥${money(transaction.amount)}？`, [
       { text: '取消', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => {
         try {
@@ -47,7 +47,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
   const handlePress = () => {
     onOpenChange(false);
     triggerHaptic('impact');
-    Alert.alert('账单详情', `${transaction.categoryName}  ${transaction.remark ? `(${transaction.remark})` : ''}\n金额: ¥${transaction.amount.toFixed(2)}\n日期: ${transaction.date}`, [
+    Alert.alert('账单详情', `${transaction.categoryName}  ${transaction.remark ? `(${transaction.remark})` : ''}\n金额: ¥${money(transaction.amount)}\n日期: ${transaction.date}`, [
       { text: '编辑', onPress: () => openAddModal(transaction) },
       { text: '删除', style: 'destructive', onPress: handleDelete },
       { text: '存为常用', onPress: () => {
@@ -62,8 +62,8 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
 
   const isExpense = transaction.type === 'expense';
   const amountStr = isExpense
-    ? `-${transaction.amount.toFixed(2)}`
-    : `+${transaction.amount.toFixed(2)}`;
+    ? `-${money(transaction.amount)}`
+    : `+${money(transaction.amount)}`;
 
   return (
     <SwipeableRow open={open} onOpenChange={onOpenChange} actions={<>
@@ -77,7 +77,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
       onPress={handlePress}
       accessibilityRole="button"
       accessibilityHint="左滑可删除，点按查看全部操作"
-      accessibilityLabel={`账单 ${transaction.remark || transaction.categoryName} ${transaction.amount.toFixed(2)} 元`}
+      accessibilityLabel={`账单 ${transaction.remark || transaction.categoryName} ${money(transaction.amount)} 元`}
     >
       {/* Icon Circle */}
       <View
@@ -98,6 +98,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
         <Text style={styles.nameText} numberOfLines={1}>
           {transaction.remark ? transaction.remark : transaction.categoryName}
         </Text>
+        {transaction.tags?.length ? <Text style={{ color: '#A7A7A7', fontSize: 11, marginTop: 3 }} numberOfLines={1}>{transaction.tags.map(tag => '#' + tag).join('  ')}</Text> : null}
       </View>
 
       {/* Amount */}

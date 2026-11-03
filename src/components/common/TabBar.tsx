@@ -23,7 +23,7 @@ const NAV_ITEMS = [
 ] as const;
 
 export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
-  const { openAddModal, triggerHaptic } = useBookkeeping();
+  const { openAddModal, triggerHaptic, preferences } = useBookkeeping();
 
   const handleTabPress = (tab: TabType) => {
     triggerHaptic('selection');
@@ -46,7 +46,7 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
                 accessibilityLabel="记一笔"
                 accessibilityHint="打开记账面板"
               >
-                <View style={styles.addCircle} testID="add-transaction-circle">
+                <View style={[styles.addCircle, { backgroundColor: preferences.accent }]} testID="add-transaction-circle">
                   <Ionicons name="add" size={30} color={Colors.textDark} />
                 </View>
                 <Text

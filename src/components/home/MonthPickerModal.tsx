@@ -44,7 +44,7 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
               <View style={styles.yearRow}>
                 <TouchableOpacity
                   style={styles.arrowBtn}
-                  onPress={() => setSelectedYear((y) => y - 1)}
+                  onPress={() => setSelectedYear((y) => Math.max(1, y - 1))}
                   accessibilityRole="button"
                   accessibilityLabel="上一年"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -56,7 +56,7 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
 
                 <TouchableOpacity
                   style={styles.arrowBtn}
-                  onPress={() => setSelectedYear((y) => y + 1)}
+                  onPress={() => setSelectedYear((y) => Math.min(9999, y + 1))}
                   accessibilityRole="button"
                   accessibilityLabel="下一年"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

@@ -5,6 +5,7 @@ import { Category, TransactionType } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import * as db from '../../database/db';
+import { savePreferences } from '../../database/features';
 import { Alert } from '../common/AppDialog';
 
 const ICONS = ['pricetag-outline', 'restaurant-outline', 'cafe-outline', 'bag-handle-outline', 'car-outline', 'home-outline', 'school-outline', 'medkit-outline', 'paw-outline', 'gift-outline', 'cash-outline', 'briefcase-outline'] as const;
@@ -22,6 +23,7 @@ export function CategorySettings({ initialType = 'expense', onClose, onCategoryC
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<string>(ICONS[0]);
   const [color, setColor] = useState(PALETTE[0]);
+  const [sorting, setSorting] = useState(false);
   const [error, setError] = useState('');
   const startEditing = (category: Category | null) => {
     setEditing(category);
@@ -29,6 +31,14 @@ export function CategorySettings({ initialType = 'expense', onClose, onCategoryC
     setIcon(category?.icon || (type === 'income' ? 'cash-outline' : ICONS[0]));
     setColor(category?.color || PALETTE[0]);
     setError('');
+  };
+  const move = (id: string, direction: number) => {
+    const ids = categories.filter(category => category.type === type).map(category => category.id);
+    const index = ids.indexOf(id); const target = index + direction;
+    if (target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    try { db.reorderCategories(ids); savePreferences({ categorySort: 'manual' }); refreshData(); triggerHaptic('selection'); setError(''); }
+    catch { setError('顺序未能保存，请重试'); }
   };
   const save = () => {
     try {
@@ -60,7 +70,7 @@ export function CategorySettings({ initialType = 'expense', onClose, onCategoryC
   };
   return <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={styles.header}>
-      {editing !== undefined ? <TouchableOpacity style={styles.headerAction} onPress={() => { setEditing(undefined); setError(''); }} accessibilityRole="button" accessibilityLabel="返回分类列表">
+      {editing !== undefined || sorting ? <TouchableOpacity style={styles.headerAction} onPress={() => { setEditing(undefined); setSorting(false); setError(''); }} accessibilityRole="button" accessibilityLabel="返回分类列表">
         <Ionicons name="chevron-back" size={22} color={Colors.textDark} />
       </TouchableOpacity> : <View style={styles.headerAction} />}
       <Text style={styles.title}>{editing === undefined ? '分类设置' : editing ? '修改分类' : '新增分类'}</Text>
@@ -93,12 +103,17 @@ export function CategorySettings({ initialType = 'expense', onClose, onCategoryC
         <TouchableOpacity style={styles.primaryButton} onPress={() => startEditing(null)} accessibilityRole="button" accessibilityLabel="新增分类">
           <Ionicons name="add" size={22} color={Colors.textDark} /><Text style={styles.actionText}>新增{type === 'expense' ? '支出' : '收入'}分类</Text>
         </TouchableOpacity>
-        <Text style={styles.listHint}>每个分类的历史备注独立复用。默认分类也可以修改或删除。</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Text style={[styles.listHint, { flex: 1 }]}>每个分类的历史备注独立复用。</Text><TouchableOpacity style={styles.rowAction} onPress={() => setSorting(value => !value)} accessibilityRole="button" accessibilityLabel="调整分类顺序"><Text style={styles.editText}>{sorting ? '完成排序' : '排序'}</Text></TouchableOpacity></View>
         {categories.filter(category => category.type === type).map(category => <View key={category.id} style={styles.row}>
           <Ionicons name={category.icon as any} size={23} color={category.color} />
           <Text style={styles.categoryName} numberOfLines={2}>{category.name}</Text>
+          {sorting ? <>
+            <TouchableOpacity style={styles.rowAction} onPress={() => move(category.id, -1)} accessibilityRole="button" accessibilityLabel={`上移分类 ${category.name}`}><Ionicons name="arrow-up" size={19} color="#826400" /></TouchableOpacity>
+            <TouchableOpacity style={styles.rowAction} onPress={() => move(category.id, 1)} accessibilityRole="button" accessibilityLabel={`下移分类 ${category.name}`}><Ionicons name="arrow-down" size={19} color="#826400" /></TouchableOpacity>
+          </> : <>
           <TouchableOpacity style={styles.rowAction} onPress={() => startEditing(category)} accessibilityRole="button" accessibilityLabel={`修改分类 ${category.name}`}><Text style={styles.editText}>修改</Text></TouchableOpacity>
           <TouchableOpacity style={styles.rowAction} onPress={() => remove(category)} accessibilityRole="button" accessibilityLabel={`删除分类 ${category.name}`}><Text style={styles.deleteText}>删除</Text></TouchableOpacity>
+          </>}
         </View>)}
         {!categories.some(category => category.type === type) ? <Text style={styles.hint}>还没有分类，点击上方按钮添加。</Text> : null}
       </>}

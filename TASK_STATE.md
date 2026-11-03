@@ -1,3 +1,13 @@
+# 2026-11-03 当前状态（优先于下方历史记录）
+
+用户要求以鲨鱼记账完整核心体验为目标，集中补齐功能并统一发布，不再逐个入口反复交付。当前源仓库为 `/workspace/shark-local-ledger`，GitHub 为 `Woden1118/shark-local-ledger`。原 Site 仍为 `appgprj_6ac8f09e20c88191b4e63de04b5f6ab3`，当前公开地址为 https://shark-local-ledger.woden1118.chatgpt.site ，沿用原 ID 和访问范围。站点源码副本在 `/workspace/sites/shark-local-ledger`，业务源码位于其 `app-source/`，根目录构建脚本生成 `dist/`。
+
+集中完善内容、能力边界和验证命令详见 `docs/shark-feature-audit.md`。新增能力共用账本上下文：账本/分类预算/定时规则/偏好存于现有 settings；账单与模板增加可兼容的 bookId/tags；SQL schema 4，网页原存储键保持不变。完整备份排除 privacy.* 解锁信息，包含 ledger.* 元数据。
+
+不得把 PWA 关闭后的自动运行、官方云同步或原生小组件说成已实现。应用内定时补记、系统日历提醒导出、本机界面锁和文件备份为当前实际方案。部署应在整套回归通过后一次发布；版本号和部署结果以 Sites 返回为准。原始历史记录保留在下方。
+
+---
+
 # 鲨鱼记账任务续接记录
 
 更新日期：2026-10-09。

@@ -1,9 +1,9 @@
 import { Transaction, TransactionTemplate, TransactionType } from '../types';
 
-export type EntryContent = Pick<Transaction, 'amount' | 'type' | 'categoryId' | 'categoryName' | 'categoryIcon' | 'categoryColor' | 'remark'>;
+export type EntryContent = Pick<Transaction, 'amount' | 'type' | 'categoryId' | 'categoryName' | 'categoryIcon' | 'categoryColor' | 'remark' | 'tags' | 'bookId'>;
 
 export function entrySignature(entry: EntryContent): string {
-  return JSON.stringify([entry.type, entry.categoryId, Math.round(entry.amount * 100), entry.remark.trim()]);
+  return JSON.stringify([entry.type, entry.categoryId, Math.round(entry.amount * 100), entry.remark.trim(), [...(entry.tags || [])].sort()]);
 }
 
 /** Most recently entered distinct contents, including backdated bills. */

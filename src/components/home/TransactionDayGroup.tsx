@@ -1,3 +1,4 @@
+import { useBookkeeping } from '../../context/BookkeepingContext';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { DayGroup } from '../../types';
@@ -11,6 +12,7 @@ interface TransactionDayGroupProps {
 }
 
 export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group, openSwipeId, onSwipeChange }) => {
+  const { money } = useBookkeeping();
   return (
     <View style={styles.groupContainer}>
       {/* Group Header */}
@@ -23,12 +25,12 @@ export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group,
         <View style={styles.totalCol}>
           {group.totalExpense > 0 ? (
             <Text style={styles.totalText}>
-              支出: {group.totalExpense.toFixed(2)}
+              支出: {money(group.totalExpense)}
             </Text>
           ) : null}
           {group.totalIncome > 0 ? (
             <Text style={[styles.totalText, styles.totalIncomeText]}>
-              收入: {group.totalIncome.toFixed(2)}
+              收入: {money(group.totalIncome)}
             </Text>
           ) : null}
         </View>

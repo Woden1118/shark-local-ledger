@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { TransactionType } from '../types';
 import { Colors } from '../constants/theme';
@@ -22,13 +23,14 @@ type PeriodType = 'week' | 'month' | 'year';
 type ViewMode = 'pie' | 'trend';
 
 export const ChartsScreen: React.FC = () => {
-  const { dataVersion, triggerHaptic, currentYear, currentMonth } = useBookkeeping();
+  const { dataVersion, triggerHaptic, currentYear, currentMonth, activeBookId, recentTransactions, preferences, money } = useBookkeeping();
 
   const [activeType, setActiveType] = useState<TransactionType>('expense');
   const [activePeriod, setActivePeriod] = useState<PeriodType>('month');
   const [viewMode, setViewMode] = useState<ViewMode>('pie'); // Default to pie chart per user's request!
 
   const [dateRef, setDateRef] = useState(() => `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`);
+  useEffect(() => { const timer = setTimeout(() => setDateRef(`${currentYear}-${String(currentMonth).padStart(2, '0')}-01`), 0); return () => clearTimeout(timer); }, [currentYear, currentMonth, activeBookId]);
   const navigatePeriod = (delta: number) => {
     triggerHaptic('selection');
     setDateRef(value => shiftPeriod(value, activePeriod, delta));
@@ -85,15 +87,22 @@ export const ChartsScreen: React.FC = () => {
       return `${s} ~ ${e}`;
     }
     if (activePeriod === 'month') {
-      return `${dateRef.slice(0, 4)}年 ${parseInt(dateRef.slice(5, 7), 10)}月`;
+      return preferences.startDay === 1 ? `${dateRef.slice(0, 4)}年 ${parseInt(dateRef.slice(5, 7), 10)}月` : `${r.start} 至 ${r.end}`;
     }
     return `${dateRef.slice(0, 4)} 年度`;
-  }, [activePeriod, dateRef]);
+  }, [activePeriod, dateRef, preferences.startDay]);
 
+  const range = db.getDateRangeForPeriod(activePeriod, dateRef);
+  const previousRange = db.getDateRangeForPeriod(activePeriod, shiftPeriod(dateRef, activePeriod, -1));
+  const periodRows = recentTransactions.filter(row => row.type === activeType && row.date >= range.start && row.date <= range.end);
+  const previousTotal = recentTransactions.filter(row => row.type === activeType && row.date >= previousRange.start && row.date <= previousRange.end).reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+  const currentTotal = periodRows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+  const comparison = previousTotal ? `${currentTotal >= previousTotal ? '+' : ''}${((currentTotal - previousTotal) / previousTotal * 100).toFixed(1)}%` : '上期无记录';
+  const openCategory = (categoryId: string) => router.push({ pathname: '/', params: { categoryId, transactionType: activeType, filterStart: range.start, filterEnd: range.end } });
   return (
     <View style={styles.container}>
       {/* Signature Yellow Top Header matching Screenshot 2 */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: preferences.accent }]}>
         <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
           {/* Top Row: Type Dropdown */}
           <View style={styles.topRow}>
@@ -206,6 +215,11 @@ export const ChartsScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <View style={{ margin: 16, padding: 14, borderRadius: 12, backgroundColor: '#FFFFFF', flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
+          <View><Text style={{ color: '#999999', fontSize: 12 }}>账单笔数</Text><Text style={{ fontSize: 20, color: '#333333', marginTop: 5 }}>{periodRows.length}</Text></View>
+          <View><Text style={{ color: '#999999', fontSize: 12 }}>较上期总额</Text><Text style={{ fontSize: 20, color: '#333333', marginTop: 5 }}>{preferences.hideAmounts ? '••••' : comparison}</Text></View>
+          <View><Text style={{ color: '#999999', fontSize: 12 }}>单笔最高</Text><Text style={{ fontSize: 20, color: '#333333', marginTop: 5 }}>¥{money(Math.max(0, ...periodRows.map(row => row.amount)))}</Text></View>
+        </View>
         {/* Chart View (Pie Chart or Trend Line) */}
         {viewMode === 'pie' ? (
           <DonutPieChart
@@ -224,7 +238,7 @@ export const ChartsScreen: React.FC = () => {
         )}
 
         {/* Category Ranking List */}
-        <RankingList data={categoryStats} type={activeType} />
+        <RankingList data={categoryStats} type={activeType} onCategoryPress={openCategory} />
       </ScrollView>
       </SafeAreaView>
     </View>

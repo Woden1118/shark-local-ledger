@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
+import { AppState } from 'react-native';
+import * as features from '../database/features';
+import { billingMonthForDate, DEFAULT_PREFERENCES, LedgerBook, LedgerPreferences } from '../utils/advanced';
 import {
   Transaction,
   DayGroup,
@@ -7,10 +10,20 @@ import {
   Category,
   TransactionTemplate,
 } from '../types';
+import { localDateString } from '../utils/calendar';
 import * as db from '../database/db';
 import { EntryContent, entrySignature } from '../utils/entryReuse';
 
 interface BookkeepingContextType {
+  lockRequested: number;
+  lockApp: () => void;
+  books: LedgerBook[];
+  activeBookId: string;
+  preferences: LedgerPreferences;
+  updatePreferences: (value: Partial<LedgerPreferences>) => void;
+  switchBook: (id: string) => void;
+  money: (amount: number) => string;
+  runRecurring: () => void;
   currentYear: number;
   currentMonth: number;
   setCurrentYearMonth: (year: number, month: number) => void;
@@ -32,7 +45,8 @@ interface BookkeepingContextType {
   removeTransaction: (id: string) => void;
   undoRemoveTransaction: () => void;
   isAddModalVisible: boolean;
-  openAddModal: (txToEdit?: Transaction) => void;
+  openAddModal: (txToEdit?: Transaction, date?: string) => void;
+  draftDate: string;
   closeAddModal: () => void;
   editingTransaction: Transaction | null;
   triggerHaptic: (type?: 'selection' | 'impact' | 'success' | 'warning') => void;
@@ -42,8 +56,13 @@ const BookkeepingContext = createContext<BookkeepingContextType | null>(null);
 
 export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const now = new Date();
-  const [currentYear, setCurrentYear] = useState<number>(now.getFullYear());
-  const [currentMonth, setCurrentMonth] = useState<number>(now.getMonth() + 1);
+  const [lockRequested, setLockRequested] = useState(0);
+  const [books, setBooks] = useState<LedgerBook[]>([]);
+  const [activeBookId, setActiveBookId] = useState('default');
+  const [preferences, setPreferences] = useState<LedgerPreferences>(DEFAULT_PREFERENCES);
+  const initialPeriod = billingMonthForDate(localDateString(now), db.getCycleStartDay());
+  const [currentYear, setCurrentYear] = useState<number>(initialPeriod[0]);
+  const [currentMonth, setCurrentMonth] = useState<number>(initialPeriod[1]);
 
   const [groupedTransactions, setGroupedTransactions] = useState<DayGroup[]>([]);
   const [monthlySummary, setMonthlySummary] = useState<MonthlySummary>({
@@ -53,6 +72,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     totalIncome: 0,
     balance: 0,
   });
+  const cycleStartRef = useRef(db.getCycleStartDay());
   const [budget, setBudget] = useState<number>(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [templates, setTemplates] = useState<TransactionTemplate[]>([]);
@@ -60,6 +80,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const lastDeletedTransaction = useRef<Transaction | null>(null);
 
   const [isAddModalVisible, setIsAddModalVisible] = useState<boolean>(false);
+  const [draftDate, setDraftDate] = useState('');
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
@@ -83,6 +104,17 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const refreshData = useCallback(() => {
     try {
+      const loadedBooks = features.getBooks();
+      if (!loadedBooks.some(book => book.id === db.getActiveBookId())) db.setSetting('ledger.activeBook', 'default');
+      setBooks(loadedBooks);
+      setActiveBookId(db.getActiveBookId());
+      const loadedPreferences = features.getPreferences();
+      if (cycleStartRef.current !== loadedPreferences.startDay) {
+        cycleStartRef.current = loadedPreferences.startDay;
+        const [year, month] = billingMonthForDate(localDateString(), loadedPreferences.startDay);
+        setCurrentYear(year); setCurrentMonth(month);
+      }
+      setPreferences(loadedPreferences);
       const summary = db.getMonthlySummary(currentYear, currentMonth);
       setMonthlySummary(summary);
 
@@ -109,13 +141,38 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setBudget,
     setCategories,
     setTemplates,
-    setDataVersion,
+    setDataVersion, setBooks, setActiveBookId, setPreferences, setCurrentYear, setCurrentMonth,
   ]);
 
   useEffect(() => {
     const timeout = setTimeout(refreshData, 0);
     return () => clearTimeout(timeout);
   }, [refreshData]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const listener = (event: StorageEvent) => { if (event.key?.startsWith('shark-bookkeeping:')) refreshData(); };
+    window.addEventListener('storage', listener);
+    return () => window.removeEventListener('storage', listener);
+  }, [refreshData]);
+
+  const runRecurring = useCallback(() => {
+    try { const count = features.runDueRecurring(); if (count) { setSaveFeedback(`已补记 ${count} 笔到期账单`); refreshData(); } }
+    catch { setSaveFeedback('定时账单暂未全部保存，重新打开时会继续处理'); }
+  }, [refreshData]);
+  useEffect(() => {
+    const timer = setTimeout(runRecurring, 0);
+    const interval = setInterval(runRecurring, 60000);
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') runRecurring(); });
+    return () => { clearTimeout(timer); clearInterval(interval); listener.remove(); };
+  }, [runRecurring]);
+  const updatePreferences = (value: Partial<LedgerPreferences>) => { features.savePreferences(value); if (value.hideAmounts) setSaveFeedback(''); if (value.startDay !== undefined) { const [year, month] = billingMonthForDate(localDateString(), value.startDay); setCurrentYear(year); setCurrentMonth(month); } refreshData(); };
+  const switchBook = (id: string) => {
+    if (!features.getBooks().some(book => book.id === id)) return;
+    db.setSetting('ledger.activeBook', id); dismissFeedback(); refreshData(); triggerHaptic('selection');
+  };
+  const dismissFeedback = () => setSaveFeedback('');
+  const money = (amount: number) => preferences.hideAmounts ? '••••' : amount.toFixed(2);
 
   const setCurrentYearMonth = (year: number, month: number) => {
     setCurrentYear(year);
@@ -132,7 +189,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const addNewTransaction = (data: Omit<Transaction, 'id' | 'createdAt'>) => {
     db.addTransaction(data);
-    setSaveFeedback(`已记一笔 ¥${data.amount.toFixed(2)}`);
+    setSaveFeedback(preferences.hideAmounts ? '已记一笔' : `已记一笔 ¥${data.amount.toFixed(2)}`);
     triggerHaptic('success');
     refreshData();
   };
@@ -171,6 +228,8 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
       categoryIcon: tx.categoryIcon,
       categoryColor: tx.categoryColor,
       remark: tx.remark,
+      tags: tx.tags,
+      bookId: tx.bookId || db.getActiveBookId(),
     });
     triggerHaptic('success');
     refreshData();
@@ -181,7 +240,8 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     refreshData();
   };
 
-  const openAddModal = (txToEdit?: Transaction) => {
+  const openAddModal = (txToEdit?: Transaction, date?: string) => {
+    setDraftDate(date || '');
     if (txToEdit) {
       setEditingTransaction(txToEdit);
     } else {
@@ -199,6 +259,8 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
   return (
     <BookkeepingContext.Provider
       value={{
+        lockRequested, lockApp: () => setLockRequested(value => value + 1),
+        books, activeBookId, preferences, updatePreferences, switchBook, money, runRecurring,
         currentYear,
         currentMonth,
         setCurrentYearMonth,
@@ -219,7 +281,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
         isAddModalVisible,
         openAddModal,
         closeAddModal,
-        editingTransaction,
+        editingTransaction, draftDate,
         recentTransactions,
         saveFeedback,
         dismissSaveFeedback: () => setSaveFeedback(''),

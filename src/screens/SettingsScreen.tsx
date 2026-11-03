@@ -18,11 +18,15 @@ import * as db from '../database/db';
 import { BudgetModal } from '../components/home/BudgetModal';
 import { PwaSettingsPanel } from '../components/common/PwaSupport';
 import { CsvImportModal } from '../components/settings/CsvImportModal';
+import { JsonImportModal } from '../components/settings/JsonImportModal';
+import { LedgerTools, ToolSection } from '../components/features/LedgerTools';
 import { CategorySettings } from '../components/settings/CategorySettings';
 
 export const SettingsScreen: React.FC = () => {
-  const { budget, templates, deleteTemplate, refreshData, triggerHaptic } = useBookkeeping();
+  const { budget, templates, deleteTemplate, refreshData, triggerHaptic, preferences, money } = useBookkeeping();
   const [isBudgetModalVisible, setIsBudgetModalVisible] = useState(false);
+  const [toolSection, setToolSection] = useState<ToolSection | null>(null);
+  const [jsonVisible, setJsonVisible] = useState(false);
   const [csvVisible, setCsvVisible] = useState(false);
   const [categoriesVisible, setCategoriesVisible] = useState(false);
 
@@ -76,7 +80,7 @@ export const SettingsScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: preferences.accent }]}>
         <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
           <Text style={styles.headerTitle}>我的 / 设置</Text>
         </SafeAreaView>
@@ -109,6 +113,12 @@ export const SettingsScreen: React.FC = () => {
 
         <PwaSettingsPanel />
 
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>完整记账工具</Text>
+          {([['books', 'book-outline', '账本管理', '日常、家庭、旅行收支分开记录'], ['budgets', 'pie-chart-outline', '分类预算', '每个分类单独设置额度与超支提示'], ['recurring', 'repeat-outline', '定时记账', '房租、订阅、工资到期自动补记'], ['preferences', 'options-outline', '记账偏好', '隐藏金额、主题、月起始日和每日提醒'], ['privacy', 'lock-closed-outline', '隐私锁', '六位解锁码与恢复码保护本机界面']] as const).map(([section, icon, title, subtitle]) => <TouchableOpacity key={section} style={styles.menuRow} accessibilityRole="button" accessibilityLabel={title} onPress={() => setToolSection(section)}>
+            <View style={styles.menuLeft}><View style={[styles.menuIconBg, { backgroundColor: '#FFF7D8' }]}><Ionicons name={icon} size={19} color="#8C7010" /></View><View style={{ flex: 1 }}><Text style={styles.menuLabel}>{title}</Text><Text style={styles.menuSubLabel}>{subtitle}</Text></View></View><Ionicons name="chevron-forward" size={16} color="#AAAAAA" />
+          </TouchableOpacity>)}
+        </View>
         {/* Section: 基础配置 */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>预算与设置</Text>
@@ -118,7 +128,7 @@ export const SettingsScreen: React.FC = () => {
             activeOpacity={0.7}
             onPress={() => setIsBudgetModalVisible(true)}
             accessibilityRole="button"
-            accessibilityLabel={`每月预算额度，目前 ${budget.toFixed(2)} 元`}
+            accessibilityLabel={`每月预算额度，目前 ${money(budget)} 元`}
           >
             <View style={styles.menuLeft}>
               <View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}>
@@ -127,7 +137,7 @@ export const SettingsScreen: React.FC = () => {
               <Text style={styles.menuLabel}>每月预算额度</Text>
             </View>
             <View style={styles.menuRight}>
-              <Text style={styles.menuValue}>{budget > 0 ? `¥${budget.toFixed(2)}` : '未设置'}</Text>
+              <Text style={styles.menuValue}>{budget > 0 ? `¥${money(budget)}` : '未设置'}</Text>
               <Ionicons name="chevron-forward" size={16} color={Colors.textPlaceholder} />
             </View>
           </TouchableOpacity>
@@ -212,49 +222,7 @@ export const SettingsScreen: React.FC = () => {
           <TouchableOpacity
             style={styles.menuRow}
             activeOpacity={0.7}
-            onPress={() => {
-              if (Platform.OS !== 'ios' && Platform.OS !== 'web') {
-                Alert.alert('暂不支持', '实验版请在 iPhone 上使用“导入 JSON”。');
-                return;
-              }
-              Alert.prompt(
-                '导入 JSON 备份',
-                '请粘贴之前导出的 JSON 内容。导入会按流水 ID 合并。',
-                [
-                  { text: '取消', style: 'cancel' },
-                  {
-                    text: '预览',
-                    onPress: (text?: string) => {
-                      const preview = db.previewImportJSON(text || '');
-                      if (preview.transactions + preview.categories + preview.templates + preview.budgets === 0) {
-                        Alert.alert('无法导入', '没有识别到有效的备份内容。');
-                        return;
-                      }
-                      Alert.alert(
-                        '确认导入',
-                        `将合并 ${preview.transactions} 条流水、${preview.templates} 个模板和 ${preview.budgets} 条预算。${preview.skipped ? `\n跳过 ${preview.skipped} 条无效记录。` : ''}`,
-                        [
-                          { text: '取消', style: 'cancel' },
-                          {
-                            text: '导入',
-                            onPress: () => {
-                              const ok = db.importFromJSON(text || '');
-                              if (ok) {
-                                refreshData();
-                                Alert.alert('导入完成', '备份数据已合并到本机账本。');
-                              } else {
-                                Alert.alert('导入失败', '备份格式无法识别。');
-                              }
-                            },
-                          },
-                        ]
-                      );
-                    },
-                  },
-                ],
-                'plain-text'
-              );
-            }}
+            onPress={() => setJsonVisible(true)}
             accessibilityRole="button"
             accessibilityLabel="导入 JSON 备份"
           >
@@ -264,7 +232,7 @@ export const SettingsScreen: React.FC = () => {
               </View>
               <View>
                 <Text style={styles.menuLabel}>导入 JSON 备份</Text>
-                <Text style={styles.menuSubLabel}>实验版支持粘贴备份内容并合并</Text>
+                <Text style={styles.menuSubLabel}>选择本机文件或粘贴内容，预览后合并</Text>
               </View>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
@@ -323,6 +291,8 @@ export const SettingsScreen: React.FC = () => {
       </SafeAreaView>
 
       {/* Budget Modal */}
+      {toolSection ? <LedgerTools section={toolSection} onClose={() => setToolSection(null)} /> : null}
+      {jsonVisible ? <JsonImportModal onClose={() => setJsonVisible(false)} /> : null}
       {csvVisible ? <CsvImportModal onClose={() => setCsvVisible(false)} /> : null}
       <Modal visible={categoriesVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setCategoriesVisible(false)}>
         {categoriesVisible ? <SafeAreaView style={styles.categorySettings}>

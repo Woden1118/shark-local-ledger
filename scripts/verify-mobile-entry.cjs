@@ -68,7 +68,7 @@ function load(file) {
       if (specifier === '@expo/vector-icons/Ionicons') return 'Icon';
       if (specifier.endsWith('AppDialog')) return { Alert: { alert() {} } };
       if (specifier.endsWith('BookkeepingContext')) return { useBookkeeping: () => context };
-      if (specifier.endsWith('/database/db')) return {};
+      if (specifier.endsWith('/database/db') || (specifier === './db' && file.includes('/src/database/'))) return {};
       const target = path.resolve(path.dirname(file), specifier);
       return load(fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts');
     },
