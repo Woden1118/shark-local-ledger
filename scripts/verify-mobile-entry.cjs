@@ -43,7 +43,8 @@ const React = {
     }
   },
 };
-const native = Object.fromEntries(['View', 'Text', 'TouchableOpacity', 'TextInput', 'ScrollView', 'Modal', 'KeyboardAvoidingView'].map(name => [name, name]));
+const native = Object.fromEntries(['View', 'Text', 'TouchableOpacity', 'TextInput', 'ScrollView', 'Modal', 'KeyboardAvoidingView', 'FlatList'].map(name => [name, name]));
+native.useWindowDimensions = () => ({ width: 390, height: 844 });
 native.StyleSheet = { create: value => value, hairlineWidth: 1 };
 native.Keyboard = { dismiss() { dismissed++; } };
 native.Platform = { OS: 'ios' };
@@ -132,10 +133,13 @@ assert.ok(!nodes(modal).some(node => node.type?.name === 'TransactionDatePicker'
 press(dateLabel);
 const picker = find(modal, node => node.type?.name === 'TransactionDatePicker');
 assert.ok(!nodes(keypad).includes(picker), 'Calendar must be outside the amount form and constrained by the modal content');
-const calendar = render('calendar', picker.type, picker.props);
+let calendar = render('calendar', picker.type, picker.props);
 assert.equal(calendar.props.style.top, 0);
 assert.equal(calendar.props.style.bottom, 0);
 find(calendar, node => node.props.accessibilityLabel === '选择昨天').props.onPress();
+assert.ok(nodes(modal).some(node => node.type?.name === 'TransactionDatePicker'), 'Quick dates are drafts until confirmation');
+calendar = render('calendar', picker.type, picker.props);
+find(calendar, node => String(node.props.accessibilityLabel).startsWith('确定日期 ')).props.onPress();
 renderEntry();
 const selectedDate = keypadElement.props.date;
 renderEntry();
@@ -261,3 +265,42 @@ assert.equal(saved.at(-1).categoryId, 'taxi');
 assert.equal(saved.at(-1).remark, '交通草稿');
 assert.equal(remarkValue(), '', 'Save-and-continue clears the saved category draft');
 console.log('PASS: isolated category/type note drafts, category settings/back navigation, preserved amount/date, and save-and-continue');
+
+// Date wheels preview changes, clamp the day, and commit only when confirmed.
+const selections = [];
+let dateClosed = false;
+const dateProps = { value: '2024-01-31', onSelect: value => selections.push(value), onClose: () => { dateClosed = true; } };
+const datePicker = load(path.resolve(__dirname, '../src/components/add/TransactionDatePicker.tsx')).TransactionDatePicker;
+let dateTree = render('date-clamp', datePicker, dateProps);
+const wheel = unit => find(dateTree, node => node.type?.name === 'DateWheel' && node.props.unit === unit);
+wheel('month').props.onChange(2); dateTree = render('date-clamp', datePicker, dateProps);
+assert.equal(wheel('day').props.value, 29);
+assert.equal(wheel('day').props.max, 29);
+wheel('year').props.onChange(2025); dateTree = render('date-clamp', datePicker, dateProps);
+assert.equal(wheel('day').props.value, 28);
+assert.equal(wheel('day').props.max, 28);
+assert.equal(selections.length, 0);
+find(dateTree, node => node.props.accessibilityLabel === '关闭日期选择').props.onPress();
+assert.equal(dateClosed, true);
+assert.equal(selections.length, 0, 'Cancel must not commit the rolled date');
+find(dateTree, node => node.props.accessibilityLabel === '确定日期 2025-02-28').props.onPress();
+assert.equal(selections[0], '2025-02-28');
+
+const { DateWheel } = load(path.resolve(__dirname, '../src/components/add/DateWheel.tsx'));
+let rolled = 31;
+const wheelProps = { unit: 'day', label: '日', value: 31, min: 1, max: 31, rowHeight: 44, visibleRows: 5, onChange: value => { rolled = value; } };
+let nativeWheel = render('native-wheel', DateWheel, wheelProps);
+let list = find(nativeWheel, node => node.type === 'FlatList');
+assert.equal(list.props.snapToInterval, 44);
+assert.equal(list.props.initialScrollIndex, 30);
+list.props.onScroll({ nativeEvent: { contentOffset: { y: 27 * 44 } } });
+assert.equal(rolled, 28, 'Native drag offsets select the centered row');
+const offsets = [];
+list.props.ref.current = { scrollToOffset: args => offsets.push(args.offset) };
+nativeWheel = render('native-wheel', DateWheel, { ...wheelProps, value: 28, max: 28 });
+list = find(nativeWheel, node => node.type === 'FlatList');
+list.props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } });
+assert.equal(rolled, 28, 'Accessible adjustment respects month limits');
+render('native-wheel', DateWheel, { ...wheelProps, value: 28, max: 28, rowHeight: 36 });
+assert.equal(offsets.at(-1), 27 * 36, 'Rotation must recenter the selected row at its new height');
+console.log('PASS: date wheel draft/confirm/cancel, leap day clamping, native scroll offsets, accessibility bounds and rotation');

@@ -57,7 +57,7 @@ click('保存账单');
 assert.ok(nodes().some(node => node.props?.accessibilityRole === 'alert'));
 assert.equal(saved.length, 0);
 click('数字 1'); click('数字 2');
-click(`记账日期 ${selectedDate}，打开日历`);
+click(`记账日期 ${selectedDate}，选择日期`);
 assert.ok(pickerOpened, 'Date control must open the calendar in the transaction modal');
 selectedDate = '2025-01-01'; render();
 click('保存账单');

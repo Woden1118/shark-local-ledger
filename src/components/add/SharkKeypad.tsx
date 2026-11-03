@@ -103,7 +103,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
     <View style={styles.amountPanel}>
       <View style={styles.amountHeading}>
         <Text style={styles.amountLabel}>金额</Text>
-        <TouchableOpacity style={styles.dateButton} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={`记账日期 ${date}，打开日历`}>
+        <TouchableOpacity style={styles.dateButton} onPress={openDatePicker} accessibilityRole="button" accessibilityLabel={`记账日期 ${date}，选择日期`}>
           <Ionicons name="calendar-outline" size={16} color={Colors.textRegular} />
           <Text style={styles.dateText}>{dateLabel}</Text>
           <Ionicons name="chevron-down" size={13} color={Colors.textSecondary} />

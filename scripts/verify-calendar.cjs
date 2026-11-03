@@ -8,7 +8,7 @@ const exportsObject = {};
 vm.runInNewContext(ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { exports: exportsObject, Date });
-const { monthDays, shiftMonth, localDateString } = exportsObject;
+const { monthDays, shiftMonth, localDateString, daysInMonth, clampCalendarDate, calendarDateString } = exportsObject;
 const days = (year, month) => Array.from(monthDays(year, month)).filter(day => day !== null);
 assert.equal(days(2024, 2).length, 29, 'Leap day must be selectable');
 assert.equal(days(2025, 2).length, 28);
@@ -26,4 +26,13 @@ assert.deepEqual(Array.from(shiftMonth(1, 1, -12)), [1, 1]);
 assert.deepEqual(Array.from(shiftMonth(9999, 12, 12)), [9999, 12]);
 assert.equal(localDateString(new Date(2026, 0, 1, 0, 15)), '2026-01-01', 'Use device calendar date rather than UTC');
 assert.equal(localDateString(new Date(2026, 11, 31, 23, 45)), '2026-12-31');
-console.log('PASS: leap years, month boundaries, year navigation, local dates and stable calendar layout');
+assert.equal(daysInMonth(2024, 2), 29);
+assert.equal(daysInMonth(2025, 2), 28);
+assert.equal(daysInMonth(1, 2), 28);
+assert.equal(daysInMonth(2000, 2), 29);
+assert.equal(calendarDateString(clampCalendarDate(2024, 2, 31)), '2024-02-29', 'Rolling from January into leap February clamps the day');
+assert.equal(calendarDateString(clampCalendarDate(2025, 2, 29)), '2025-02-28', 'Changing the year must never leave an invalid leap day');
+assert.equal(calendarDateString(clampCalendarDate(2026, 4, 31)), '2026-04-30');
+assert.equal(calendarDateString(clampCalendarDate(1, 1, 1)), '0001-01-01');
+assert.equal(calendarDateString(clampCalendarDate(10000, 13, 32)), '9999-12-31');
+console.log('PASS: leap years, month boundaries, year navigation, local dates, wheel date clamping and full year range');
