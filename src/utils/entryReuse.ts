@@ -19,11 +19,12 @@ export function recentEntryContents(transactions: Transaction[], type: Transacti
     }).slice(0, 20);
 }
 
-/** Prefer the chosen category, then recent notes; never infer/change money. */
+/** Notes belong to a category and a transaction type; never mix categories. */
 export function entryRemarkCandidates(transactions: Transaction[], templates: TransactionTemplate[], type: TransactionType, categoryId: string): string[] {
+  if (!categoryId) return [];
   const seen = new Set<string>();
-  const entries = [...templates, ...transactions].filter(tx => tx.type === type)
-    .sort((a, b) => Number(b.categoryId === categoryId) - Number(a.categoryId === categoryId) || b.createdAt - a.createdAt);
+  const entries = [...templates, ...transactions].filter(tx => tx.type === type && tx.categoryId === categoryId)
+    .sort((a, b) => b.createdAt - a.createdAt);
   return entries.flatMap(tx => {
     const note = tx.remark.trim();
     const key = note.toLocaleLowerCase();

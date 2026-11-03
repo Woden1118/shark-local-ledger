@@ -44,7 +44,8 @@
     "verify:pwa": "node scripts/verify-pwa.cjs",
     "build": "npm run build:pwa",
     "typecheck": "tsc --noEmit",
-    "test:ledger": "node scripts/verify-ledger-features.cjs"
+    "test:ledger": "node scripts/verify-ledger-features.cjs",
+    "test:categories": "node scripts/verify-category-management.cjs"
   },
   "private": true
 }

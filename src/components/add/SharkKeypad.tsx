@@ -10,6 +10,8 @@ import { calculateAmount, pressAmountKey } from '../../utils/amountEntry';
 interface SharkKeypadProps {
   initialAmount?: number;
   initialRemark?: string;
+  remark?: string;
+  onRemarkChange?: (remark: string) => void;
   date: string;
   onOpenDatePicker: () => void;
   onSave: (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean) => boolean;
@@ -24,7 +26,7 @@ interface SharkKeypadProps {
 }
 
 export const SharkKeypad: React.FC<SharkKeypadProps> = ({
-  initialAmount, initialRemark = '', date, onOpenDatePicker, onSave,
+  initialAmount, initialRemark = '', remark: controlledRemark, onRemarkChange, date, onOpenDatePicker, onSave,
   categoryName = '请选择分类', categoryIcon = 'pricetag-outline', remarkCandidates = [],
   onRemarkEditingChange, isEditing = false, notice = '', saveError = '', children,
 }) => {
@@ -33,7 +35,9 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   const submitLocked = useRef(false);
   const [remarkEditing, setRemarkEditing] = useState(false);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
-  const [remark, setRemark] = useState(initialRemark);
+  const [localRemark, setLocalRemark] = useState(initialRemark);
+  const remark = controlledRemark ?? localRemark;
+  const setRemark = (value: string) => { setLocalRemark(value); onRemarkChange?.(value); };
   const [amountError, setAmountError] = useState('');
   const [expression, setExpression] = useState(initialAmount && initialAmount > 0 ? initialAmount.toString() : '0');
   const result = calculateAmount(expression);
@@ -142,7 +146,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
         <TouchableOpacity style={styles.finishRemark} onPress={finishRemark} accessibilityRole="button" accessibilityLabel="完成备注"><Text style={styles.finishText}>完成</Text></TouchableOpacity>
       </View>
       {suggestions.length ? <>
-        <Text style={styles.suggestionsLabel}>可用的历史备注</Text>
+        <Text style={styles.suggestionsLabel}>{categoryName} · 历史备注</Text>
         <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestions}>
           {suggestions.map(note => <TouchableOpacity key={note} style={styles.suggestionChip}
             onPress={() => { setRemark(note); finishRemark(); triggerHaptic('selection'); }}

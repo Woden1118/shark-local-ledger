@@ -67,6 +67,7 @@ function load(file) {
       if (specifier === '@expo/vector-icons/Ionicons') return 'Icon';
       if (specifier.endsWith('AppDialog')) return { Alert: { alert() {} } };
       if (specifier.endsWith('BookkeepingContext')) return { useBookkeeping: () => context };
+      if (specifier.endsWith('/database/db')) return {};
       const target = path.resolve(path.dirname(file), specifier);
       return load(fs.existsSync(target + '.tsx') ? target + '.tsx' : target + '.ts');
     },
@@ -190,7 +191,7 @@ assert.equal(keypadElement.props.date, original.date, 'Template selection must p
 find(keypad, node => node.props.accessibilityLabel === '备注').props.onFocus(); renderEntry();
 assert.ok(!nodes(keypad).some(node => node.props.testID === 'amount-keypad'));
 assert.ok(nodes(keypad).some(node => node.props.accessibilityLabel === '保存账单'), 'Save remains reachable while writing a note');
-assert.ok(nodes(keypad).some(node => node.props.accessibilityLabel === '保存并继续记账'));
+assert.ok(!nodes(keypad).some(node => node.props.accessibilityLabel === '保存并继续记账'), 'Editing has no save-and-continue action');
 find(keypad, node => node.props.accessibilityLabel === '使用备注 复用收入').props.onPress(); renderEntry();
 assert.equal(find(keypad, node => node.props.accessibilityLabel === '备注').props.value, '复用收入');
 assert.ok(nodes(keypad).some(node => node.props.testID === 'amount-keypad'));
@@ -211,3 +212,52 @@ assert.ok(nodes(keypad).some(node => node.props.accessibilityRole === 'alert'));
 assert.equal(find(keypad, node => node.props.accessibilityLabel === '备注').props.value, '保存失败仍保留');
 context.addNewTransaction = previousAdd;
 console.log('PASS: write failure preserves the editable draft and reports the error');
+
+// Category changes isolate notes without remounting the amount/date draft.
+context.categories.push({ ...context.categories[0], id: 'taxi', name: '交通' });
+context.recentTransactions = [
+  { ...original, id: 'food-note', type: 'expense', categoryId: 'food', remark: '午餐' },
+  { ...original, id: 'taxi-note', type: 'expense', categoryId: 'taxi', remark: '打车' },
+];
+context.templates = [];
+context.editingTransaction = null;
+context.isAddModalVisible = true;
+instances.clear(); renderEntry();
+press('数字 8');
+const draftDate = keypadElement.props.date;
+const amountKey = keypadElement.props.key;
+const selectCategory = category => {
+  find(keypad, node => node.type?.name === 'CategoryGrid').props.onSelectCategory(category);
+  renderEntry();
+};
+const remarkValue = () => find(keypad, node => node.props.accessibilityLabel === '备注').props.value;
+selectCategory(context.categories[0]);
+assert.equal(keypadElement.props.remarkCandidates.join(','), '午餐');
+find(keypad, node => node.props.accessibilityLabel === '备注').props.onChangeText('餐饮草稿'); renderEntry();
+selectCategory(context.categories[1]);
+assert.equal(remarkValue(), '', 'A new category starts with its own blank note');
+assert.equal(keypadElement.props.remarkCandidates.join(','), '打车');
+find(keypad, node => node.props.accessibilityLabel === '备注').props.onChangeText('交通草稿'); renderEntry();
+selectCategory(context.categories[0]);
+assert.equal(remarkValue(), '餐饮草稿');
+selectCategory(context.categories[1]);
+assert.equal(remarkValue(), '交通草稿');
+find(modal, node => node.props.accessibilityLabel === '收入').props.onPress(); renderEntry();
+assert.equal(remarkValue(), '', 'Income must not inherit expense notes');
+find(modal, node => node.props.accessibilityLabel === '支出').props.onPress(); renderEntry();
+selectCategory(context.categories[1]);
+assert.equal(remarkValue(), '交通草稿');
+assert.equal(keypadElement.props.key, amountKey);
+assert.equal(keypadElement.props.date, draftDate);
+assert.equal(find(keypad, node => node.props.testID === 'entry-amount').children[0], '8');
+find(modal, node => node.props.accessibilityLabel === '记账设置').props.onPress(); renderEntry();
+assert.ok(nodes(modal).some(node => node.type?.name === 'CategorySettings'));
+modal.props.onRequestClose(); renderEntry();
+assert.equal(context.isAddModalVisible, true, 'Back from category settings keeps the entry open');
+assert.equal(remarkValue(), '交通草稿');
+assert.equal(find(keypad, node => node.props.testID === 'entry-amount').children[0], '8');
+find(keypad, node => node.props.accessibilityLabel === '保存并继续记账').props.onPress(); renderEntry();
+assert.equal(saved.at(-1).categoryId, 'taxi');
+assert.equal(saved.at(-1).remark, '交通草稿');
+assert.equal(remarkValue(), '', 'Save-and-continue clears the saved category draft');
+console.log('PASS: isolated category/type note drafts, category settings/back navigation, preserved amount/date, and save-and-continue');

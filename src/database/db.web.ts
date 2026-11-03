@@ -15,6 +15,7 @@ import {
 } from '../constants/categories';
 import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
+import { validateCategoryName } from '../utils/categoryManagement';
 
 const STORAGE_KEY = 'shark-bookkeeping:web:v3';
 
@@ -71,7 +72,7 @@ function readState(): WebState {
           version: 3,
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
           categories:
-            Array.isArray(parsed.categories) && parsed.categories.length > 0
+            Array.isArray(parsed.categories)
               ? parsed.categories
               : createInitialState().categories,
           templates: Array.isArray(parsed.templates) ? parsed.templates : [],
@@ -143,20 +144,34 @@ export function addCategory(
   const state = readState();
   const category: Category = {
     ...data,
-    name: data.name.trim(),
+    name: validateCategoryName(state.categories, data.name, data.type),
     sortOrder: data.sortOrder || 100,
     id: 'custom_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
     isCustom: true,
   };
-  state.categories.push(category);
-  saveState(state);
+  saveState({ ...state, categories: [...state.categories, category] });
+  return { ...category };
+}
+
+export function updateCategory(data: Pick<Category, 'id' | 'name' | 'icon' | 'color'>): Category {
+  const state = readState();
+  const existing = state.categories.find(category => category.id === data.id);
+  if (!existing) throw new Error('分类已被删除');
+  const category = { ...existing, name: validateCategoryName(state.categories, data.name, existing.type, data.id), icon: data.icon, color: data.color };
+  const updateSnapshot = <T extends { categoryId: string }>(item: T): T => item.categoryId === category.id
+    ? { ...item, categoryName: category.name, categoryIcon: category.icon, categoryColor: category.color } : item;
+  saveState({
+    ...state,
+    categories: state.categories.map(item => item.id === category.id ? category : item),
+    transactions: state.transactions.map(updateSnapshot),
+    templates: state.templates.map(updateSnapshot),
+  });
   return { ...category };
 }
 
 export function deleteCategory(id: string): void {
   const state = readState();
-  state.categories = state.categories.filter((item) => item.id !== id || !item.isCustom);
-  saveState(state);
+  saveState({ ...state, categories: state.categories.filter(item => item.id !== id) });
 }
 
 export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Transaction {

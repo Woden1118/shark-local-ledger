@@ -17,6 +17,7 @@ import {
 } from '../constants/categories';
 import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
+import { validateCategoryName } from '../utils/categoryManagement';
 
 const DB_NAME = 'shark_bookkeeping.db';
 const DATABASE_VERSION = 3;
@@ -100,11 +101,11 @@ function initDatabase(db: SQLite.SQLiteDatabase) {
   const categoryCount = db.getFirstSync<{ count: number }>(
     'SELECT COUNT(*) AS count FROM categories;'
   );
-  if (!categoryCount || categoryCount.count === 0) {
+  const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version;');
+  if ((!categoryCount || categoryCount.count === 0) && (version?.user_version ?? 0) === 0) {
     seedDefaultCategories(db);
   }
 
-  const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version;');
   if ((version?.user_version ?? 0) < DATABASE_VERSION) {
     db.execSync('PRAGMA user_version = ' + DATABASE_VERSION + ';');
   }
@@ -209,16 +210,31 @@ export function addCategory(
   data: Omit<Category, 'id' | 'isCustom'> & { isCustom?: boolean }
 ): Category {
   const db = getDatabase();
+  const name = validateCategoryName(getCategories(), data.name, data.type);
   const id = 'custom_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   db.runSync(
     'INSERT INTO categories (id, name, icon, iconFamily, type, color, sortOrder, isCustom) VALUES (?, ?, ?, ?, ?, ?, ?, 1);',
-    [id, data.name.trim(), data.icon, data.iconFamily, data.type, data.color, data.sortOrder || 100]
+    [id, name, data.icon, data.iconFamily, data.type, data.color, data.sortOrder || 100]
   );
-  return { ...data, id, isCustom: true };
+  return { ...data, name, id, isCustom: true };
+}
+
+export function updateCategory(data: Pick<Category, 'id' | 'name' | 'icon' | 'color'>): Category {
+  const db = getDatabase();
+  const categories = getCategories();
+  const existing = categories.find(category => category.id === data.id);
+  if (!existing) throw new Error('分类已被删除');
+  const category = { ...existing, name: validateCategoryName(categories, data.name, existing.type, data.id), icon: data.icon, color: data.color };
+  db.withTransactionSync(() => {
+    db.runSync('UPDATE categories SET name = ?, icon = ?, color = ? WHERE id = ?;', [category.name, category.icon, category.color, category.id]);
+    db.runSync('UPDATE transactions SET categoryName = ?, categoryIcon = ?, categoryColor = ? WHERE categoryId = ?;', [category.name, category.icon, category.color, category.id]);
+    db.runSync('UPDATE templates SET categoryName = ?, categoryIcon = ?, categoryColor = ? WHERE categoryId = ?;', [category.name, category.icon, category.color, category.id]);
+  });
+  return category;
 }
 
 export function deleteCategory(id: string): void {
-  getDatabase().runSync('DELETE FROM categories WHERE id = ? AND isCustom = 1;', [id]);
+  getDatabase().runSync('DELETE FROM categories WHERE id = ?;', [id]);
 }
 
 export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Transaction {

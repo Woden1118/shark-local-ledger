@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Modal,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,11 +18,13 @@ import * as db from '../database/db';
 import { BudgetModal } from '../components/home/BudgetModal';
 import { PwaSettingsPanel } from '../components/common/PwaSupport';
 import { CsvImportModal } from '../components/settings/CsvImportModal';
+import { CategorySettings } from '../components/settings/CategorySettings';
 
 export const SettingsScreen: React.FC = () => {
   const { budget, templates, deleteTemplate, refreshData, triggerHaptic } = useBookkeeping();
   const [isBudgetModalVisible, setIsBudgetModalVisible] = useState(false);
   const [csvVisible, setCsvVisible] = useState(false);
+  const [categoriesVisible, setCategoriesVisible] = useState(false);
 
   const handleExportCSV = async () => {
     try {
@@ -68,46 +71,6 @@ export const SettingsScreen: React.FC = () => {
         },
       ]
     );
-  };
-
-  const handleAddCategory = () => {
-    if (Platform.OS !== 'ios' && Platform.OS !== 'web') {
-      Alert.alert('暂不支持', '实验版请在 iPhone 上创建自定义分类。');
-      return;
-    }
-    Alert.prompt(
-      '新建自定义分类',
-      '输入分类名称，例如“咖啡”。',
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '下一步',
-          onPress: (name?: string) => {
-            const trimmed = name?.trim();
-            if (!trimmed) return;
-            Alert.alert('分类类型', '请选择这个分类用于支出还是收入？', [
-              { text: '支出', onPress: () => createCategory(trimmed, 'expense') },
-              { text: '收入', onPress: () => createCategory(trimmed, 'income') },
-              { text: '取消', style: 'cancel' },
-            ]);
-          },
-        },
-      ],
-      'plain-text'
-    );
-  };
-
-  const createCategory = (name: string, type: 'expense' | 'income') => {
-    db.addCategory({
-      name,
-      icon: type === 'expense' ? 'pricetag-outline' : 'cash-outline',
-      iconFamily: 'Ionicons',
-      type,
-      color: type === 'expense' ? '#78909C' : '#43A047',
-      sortOrder: 100,
-    });
-    refreshData();
-    Alert.alert('已创建', `“${name}”已加入${type === 'expense' ? '支出' : '收入'}分类。`);
   };
 
   return (
@@ -171,17 +134,17 @@ export const SettingsScreen: React.FC = () => {
           <TouchableOpacity
             style={[styles.menuRow, { borderBottomWidth: 0 }]}
             activeOpacity={0.7}
-            onPress={handleAddCategory}
+            onPress={() => setCategoriesVisible(true)}
             accessibilityRole="button"
-            accessibilityLabel="新建自定义分类"
+            accessibilityLabel="分类设置"
           >
             <View style={styles.menuLeft}>
               <View style={[styles.menuIconBg, { backgroundColor: '#ECEFF1' }]}>
-                <Ionicons name="add-circle-outline" size={18} color={Colors.textSecondary} />
+                <Ionicons name="settings-outline" size={18} color={Colors.textSecondary} />
               </View>
               <View>
-                <Text style={styles.menuLabel}>新建自定义分类</Text>
-                <Text style={styles.menuSubLabel}>支出和收入都可以单独添加</Text>
+                <Text style={styles.menuLabel}>分类设置</Text>
+                <Text style={styles.menuSubLabel}>新增、修改和删除支出 / 收入分类</Text>
               </View>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textPlaceholder} />
@@ -361,6 +324,11 @@ export const SettingsScreen: React.FC = () => {
 
       {/* Budget Modal */}
       {csvVisible ? <CsvImportModal onClose={() => setCsvVisible(false)} /> : null}
+      <Modal visible={categoriesVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setCategoriesVisible(false)}>
+        {categoriesVisible ? <SafeAreaView style={styles.categorySettings}>
+          <CategorySettings onClose={() => setCategoriesVisible(false)} />
+        </SafeAreaView> : null}
+      </Modal>
       <BudgetModal
         visible={isBudgetModalVisible}
         onClose={() => setIsBudgetModalVisible(false)}
@@ -370,6 +338,7 @@ export const SettingsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  categorySettings: { flex: 1, backgroundColor: '#FFFFFF', width: '100%', maxWidth: 720, alignSelf: 'center' },
   container: {
     flex: 1,
     backgroundColor: Colors.background,

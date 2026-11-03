@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Category, TransactionType } from '../../types';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
@@ -9,6 +10,7 @@ import { CategoryGrid } from './CategoryGrid';
 import { SharkKeypad } from './SharkKeypad';
 import { TransactionDatePicker } from './TransactionDatePicker';
 import { EntryReuseList } from './EntryReuseList';
+import { CategorySettings } from '../settings/CategorySettings';
 import { localDateString } from '../../utils/calendar';
 import { EntryContent, entryRemarkCandidates, recentEntryContents } from '../../utils/entryReuse';
 
@@ -23,15 +25,18 @@ function categoryFor(entry: EntryContent): Category {
 export function AddTransactionModal() {
   const { isAddModalVisible, closeAddModal } = useBookkeeping();
   const [datePickerOpen, setDatePickerOpen] = useState(false);
-  const close = () => { setDatePickerOpen(false); closeAddModal(); };
-  return <Modal visible={isAddModalVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={datePickerOpen ? () => setDatePickerOpen(false) : close}>
-    {isAddModalVisible ? <TransactionEntryForm onClose={close} datePickerOpen={datePickerOpen} onDatePickerChange={setDatePickerOpen} /> : null}
+  const [categorySettingsOpen, setCategorySettingsOpen] = useState(false);
+  const close = () => { setDatePickerOpen(false); setCategorySettingsOpen(false); closeAddModal(); };
+  return <Modal visible={isAddModalVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={categorySettingsOpen ? () => setCategorySettingsOpen(false) : datePickerOpen ? () => setDatePickerOpen(false) : close}>
+    {isAddModalVisible ? <TransactionEntryForm onClose={close} datePickerOpen={datePickerOpen} onDatePickerChange={setDatePickerOpen}
+      categorySettingsOpen={categorySettingsOpen} onCategorySettingsChange={setCategorySettingsOpen} /> : null}
   </Modal>;
 }
 
 // Mount a new form for each entry, so refreshes and viewport changes never reset a draft.
-export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChange }: {
+export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChange, categorySettingsOpen, onCategorySettingsChange }: {
   onClose: () => void; datePickerOpen: boolean; onDatePickerChange: (open: boolean) => void;
+  categorySettingsOpen: boolean; onCategorySettingsChange: (open: boolean) => void;
 }) {
   const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, triggerHaptic, setCurrentYearMonth } = useBookkeeping();
   const [activeType, setActiveType] = useState<TransactionType>(editingTransaction?.type || 'expense');
@@ -42,6 +47,9 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
   const [mode, setMode] = useState<EntryMode>('categories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [prefill, setPrefill] = useState({ revision: 0, amount: editingTransaction?.amount, remark: editingTransaction?.remark || '' });
+  const [remarkDrafts, setRemarkDrafts] = useState<Record<string, string>>(() => editingTransaction
+    ? { [`${editingTransaction.type}:${editingTransaction.categoryId}`]: editingTransaction.remark } : {});
+  const remarkKey = `${activeType}:${selectedCategory?.id || ''}`;
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState('');
   const currentCategories = useMemo(() => {
@@ -53,14 +61,15 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.sortOrder - b.sortOrder;
     });
   }, [categories, recentTransactions, activeType]);
-  const currentTemplates = templates.filter(t => t.type === activeType);
-  const recentEntries = useMemo(() => recentEntryContents(recentTransactions, activeType), [recentTransactions, activeType]);
+  const currentTemplates = templates.filter(t => t.type === activeType && categories.some(category => category.id === t.categoryId));
+  const recentEntries = useMemo(() => recentEntryContents(recentTransactions.filter(tx => categories.some(category => category.id === tx.categoryId)), activeType), [recentTransactions, activeType, categories]);
   const remarkCandidates = useMemo(() => entryRemarkCandidates(recentTransactions, templates, activeType, selectedCategory?.id || ''), [recentTransactions, templates, activeType, selectedCategory?.id]);
 
   const selectContent = (entry: EntryContent, id: string) => {
     setSelectedId(id);
     setSelectedCategory(categories.find(c => c.id === entry.categoryId) || categoryFor(entry));
     setActiveType(entry.type);
+    setRemarkDrafts(previous => ({ ...previous, [`${entry.type}:${entry.categoryId}`]: entry.remark }));
     setPrefill(previous => ({ revision: previous.revision + 1, amount: entry.amount, remark: entry.remark }));
     setNotice('已带入内容，可修改后保存');
     setSaveError('');
@@ -102,8 +111,11 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
   };
 
   return <SafeAreaView style={styles.container}>
-    <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[styles.content, categorySettingsOpen && styles.hidden]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.topHeader}>
+        <TouchableOpacity style={styles.settingsBtn} onPress={() => { Keyboard.dismiss(); onCategorySettingsChange(true); }} accessibilityRole="button" accessibilityLabel="记账设置">
+          <Ionicons name="settings-outline" size={20} color={Colors.textDark} /><Text style={styles.cancelText}>设置</Text>
+        </TouchableOpacity>
         <View style={styles.segmentContainer}>
           {(['expense', 'income'] as const).map(type => <TouchableOpacity key={type} style={[styles.segmentTab, activeType === type && styles.segmentActive]}
             onPress={() => handleTypeChange(type)} accessibilityRole="tab" accessibilityState={{ selected: activeType === type }} accessibilityLabel={type === 'expense' ? '支出' : '收入'}>
@@ -114,6 +126,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
       </View>
       <View style={styles.content}>
         <SharkKeypad key={prefill.revision} initialAmount={prefill.amount} initialRemark={prefill.remark}
+          remark={remarkDrafts[remarkKey] || ''} onRemarkChange={remark => setRemarkDrafts(previous => ({ ...previous, [remarkKey]: remark }))}
           categoryName={selectedCategory?.name || '请选择分类'} categoryIcon={selectedCategory?.icon} remarkCandidates={remarkCandidates}
           isEditing={!!editingTransaction} date={entryDate} notice={notice} saveError={saveError}
           onOpenDatePicker={() => onDatePickerChange(true)} onSave={handleSave}>
@@ -136,6 +149,10 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
         }} /> : null}
       </View>
     </KeyboardAvoidingView>
+    {categorySettingsOpen ? <CategorySettings initialType={activeType} onClose={() => onCategorySettingsChange(false)} onCategoryChange={(id, category) => {
+        if (selectedCategory?.id === id) setSelectedCategory(category);
+        setSelectedId(null);
+      }} /> : null}
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({
@@ -145,6 +162,8 @@ const styles = StyleSheet.create({
   segmentTab: { minWidth: 68, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 }, segmentActive: { backgroundColor: '#FFFFFF' },
   segmentText: { fontSize: 16, fontWeight: '500', color: '#7C6B20' }, segmentTextActive: { color: Colors.textDark, fontWeight: '700' },
   cancelBtn: { position: 'absolute', right: 12, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, cancelText: { fontSize: 14, color: Colors.textDark },
+  settingsBtn: { position: 'absolute', left: 12, minHeight: 44, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
+  hidden: { display: 'none' },
   selector: { flex: 1, minHeight: 0 },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 4 },
   modeButton: { minHeight: 36, minWidth: 54, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18 }, modeActive: { backgroundColor: '#FFF4BF' },
