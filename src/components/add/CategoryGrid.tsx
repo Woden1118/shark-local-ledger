@@ -15,6 +15,7 @@ interface CategoryGridProps {
   categories: Category[];
   selectedCategoryId: string;
   onSelectCategory: (category: Category) => void;
+  onOpenSettings: () => void;
   scrollEnabled?: boolean;
 }
 
@@ -22,6 +23,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
   categories,
   selectedCategoryId,
   onSelectCategory,
+  onOpenSettings,
   scrollEnabled = true,
 }) => {
   const { triggerHaptic } = useBookkeeping();
@@ -44,9 +46,9 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
         <View style={styles.emptyState}>
           <Ionicons name="folder-open-outline" size={28} color={Colors.textMuted} />
           <Text style={styles.emptyTitle}>暂无可用分类</Text>
-          <Text style={styles.emptySubtitle}>请先在设置中添加分类</Text>
+          <Text style={styles.emptySubtitle}>点击下方“分类设置”添加分类</Text>
         </View>
-      ) : (
+      ) : null}
         <View style={styles.grid}>
           {categories.map((cat) => {
           const isSelected = cat.id === selectedCategoryId;
@@ -83,8 +85,15 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
             </TouchableOpacity>
           );
           })}
+          <TouchableOpacity style={styles.itemWrapper} activeOpacity={0.7}
+            onPress={() => { triggerHaptic('selection'); onOpenSettings(); }}
+            accessibilityRole="button" accessibilityLabel="分类列表设置" testID="category-grid-settings">
+            <View style={[styles.iconCircle, styles.settingsCircle]}>
+              <Ionicons name="settings-outline" size={24} color="#8B6B11" />
+            </View>
+            <Text style={[styles.nameLabel, styles.settingsLabel]}>分类设置</Text>
+          </TouchableOpacity>
         </View>
-      )}
     </ScrollView>
   );
 };
@@ -127,6 +136,8 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  settingsCircle: { backgroundColor: '#FFF7D8', borderWidth: 1, borderColor: '#F0D778' },
+  settingsLabel: { color: '#8B6B11', fontWeight: '600' },
   nameLabel: {
     fontSize: 12,
     color: '#666666',

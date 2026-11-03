@@ -93,7 +93,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   };
   const suggestions = remarkEditing ? matchRemarks(remarkCandidates, remark) : [];
   const keyRows = [
-    ['7', '8', '9', '⌫'],
+    ['7', '8', '9', '日期'],
     ['4', '5', '6', '+'],
     ['1', '2', '3', '-'],
     ['清除', '0', '.', '='],
@@ -112,6 +112,9 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
       <View style={styles.amountLine}>
         <Text style={styles.currency}>¥</Text>
         <Text testID="entry-amount" style={styles.amountValue} numberOfLines={1} adjustsFontSizeToFit>{expression}</Text>
+        <TouchableOpacity style={styles.backspaceButton} onPress={() => handleKeyPress('⌫')} accessibilityRole="button" accessibilityLabel="删除一位">
+          <Ionicons name="backspace-outline" size={23} color="#777D84" />
+        </TouchableOpacity>
       </View>
       {hasOperator && result.cents !== null ? <Text style={styles.calculation} accessibilityLiveRegion="polite">合计 ¥{(result.cents / 100).toFixed(2)}</Text> : null}
       <View style={styles.metaRow}>
@@ -158,10 +161,14 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
       <View style={styles.selectorSlot}>{children}</View>
       <View style={styles.keysGrid} testID="amount-keypad">
         {keyRows.map((row, index) => <View key={index} style={styles.keyRow}>
-          {row.map(key => <TouchableOpacity key={key} style={[styles.keyBtn, ['+', '-', '⌫', '清除', '='].includes(key) && styles.functionKey, key === '=' && styles.equalKey]}
-            onPress={() => handleKeyPress(key)} accessibilityRole="button"
-            accessibilityLabel={key === '⌫' ? '删除一位' : key === '清除' ? '清除金额' : key === '=' ? '计算结果' : key === '+' ? '加号' : key === '-' ? '减号' : key === '.' ? '小数点' : `数字 ${key}`}>
-            {key === '⌫' ? <Ionicons name="backspace-outline" size={23} color={Colors.textDark} /> : <Text style={[styles.keyText, key === '=' && styles.equalText]}>{key === '清除' ? 'C' : key}</Text>}
+          {row.map(key => <TouchableOpacity key={key} style={[styles.keyBtn, ['+', '-', '清除', '='].includes(key) && styles.functionKey, key === '=' && styles.equalKey, key === '日期' && styles.dateKey]}
+            onPress={key === '日期' ? openDatePicker : () => handleKeyPress(key)} accessibilityRole="button"
+            testID={key === '日期' ? 'keypad-date-button' : undefined}
+            accessibilityLabel={key === '日期' ? `键盘选择日期 ${date}` : key === '清除' ? '清除金额' : key === '=' ? '计算结果' : key === '+' ? '加号' : key === '-' ? '减号' : key === '.' ? '小数点' : `数字 ${key}`}>
+            {key === '日期' ? <>
+              <View style={styles.dateKeyHeading}><Ionicons name="calendar-outline" size={14} color="#8B6B11" /><Text style={styles.dateKeyLabel}>日期</Text></View>
+              <Text style={styles.dateKeyValue} numberOfLines={1}>{dateLabel === '今天' || dateLabel === '昨天' ? dateLabel : date.slice(5).replace('-', '/')}</Text>
+            </> : <Text style={[styles.keyText, key === '=' && styles.equalText]}>{key === '清除' ? 'C' : key}</Text>}
           </TouchableOpacity>)}
         </View>)}
       </View>
@@ -186,6 +193,7 @@ const styles = StyleSheet.create({
   amountLine: { flexDirection: 'row', alignItems: 'baseline', minHeight: 54, overflow: 'hidden' },
   currency: { fontSize: 24, fontWeight: '600', color: Colors.textDark, marginRight: 8 },
   amountValue: { flex: 1, minWidth: 0, fontSize: 40, lineHeight: 52, fontWeight: '700', color: Colors.textDark, fontVariant: ['tabular-nums'] },
+  backspaceButton: { width: 44, height: 44, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   calculation: { fontSize: 12, color: '#856600', textAlign: 'right', marginTop: -4 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 38, gap: 8 },
   categorySummary: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 },
@@ -203,6 +211,10 @@ const styles = StyleSheet.create({
   keyRow: { flexDirection: 'row', gap: 4 },
   keyBtn: { flex: 1, height: 47, alignItems: 'center', justifyContent: 'center', borderRadius: 7, backgroundColor: '#FFFFFF' },
   functionKey: { backgroundColor: '#E8EBEE' }, equalKey: { backgroundColor: '#FFF2AF' },
+  dateKey: { backgroundColor: '#FFF5CB', gap: 1 },
+  dateKeyHeading: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dateKeyLabel: { fontSize: 12, fontWeight: '600', color: '#8B6B11' },
+  dateKeyValue: { fontSize: 11, color: '#8B6B11', fontVariant: ['tabular-nums'] },
   keyText: { fontSize: 22, fontWeight: '500', color: Colors.textDark }, equalText: { fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 7, borderTopWidth: 1, borderTopColor: '#ECECEC', backgroundColor: '#FFFFFF', flexShrink: 0 },
   continueButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F4F1', borderRadius: 12 },

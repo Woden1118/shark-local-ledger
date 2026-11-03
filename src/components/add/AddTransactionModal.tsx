@@ -84,6 +84,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
     setNotice('');
     triggerHaptic('selection');
   };
+  const openCategorySettings = () => { Keyboard.dismiss(); onCategorySettingsChange(true); };
   const handleSave = (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean): boolean => {
     if (!selectedCategory) { setSaveError('请先选择一个分类'); return false; }
     setSaveError('');
@@ -113,7 +114,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
   return <SafeAreaView style={styles.container}>
     <KeyboardAvoidingView style={[styles.content, categorySettingsOpen && styles.hidden]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.topHeader}>
-        <TouchableOpacity style={styles.settingsBtn} onPress={() => { Keyboard.dismiss(); onCategorySettingsChange(true); }} accessibilityRole="button" accessibilityLabel="记账设置">
+        <TouchableOpacity style={styles.settingsBtn} onPress={openCategorySettings} accessibilityRole="button" accessibilityLabel="记账设置">
           <Ionicons name="settings-outline" size={20} color={Colors.textDark} /><Text style={styles.cancelText}>设置</Text>
         </TouchableOpacity>
         <View style={styles.segmentContainer}>
@@ -140,6 +141,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
               <Text style={styles.modeHint}>{mode === 'categories' ? '最近使用的分类优先' : '点选后可修改'}</Text>
             </View>
             {mode === 'categories' ? <CategoryGrid categories={currentCategories} selectedCategoryId={selectedCategory?.id || ''}
+              onOpenSettings={openCategorySettings}
               onSelectCategory={category => { setSelectedCategory(category); setSelectedId(null); setNotice(''); setSaveError(''); }} scrollEnabled={true} />
               : <EntryReuseList mode={mode} entries={mode === 'recent' ? recentEntries : currentTemplates} selectedId={selectedId} onSelect={selectContent} scrollEnabled={true} />}
           </View>
