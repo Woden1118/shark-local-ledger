@@ -63,7 +63,7 @@ function fixture(platform) {
       sqlite.prepare('INSERT INTO budgets VALUES (?, ?)').run('2026-11', 100);
     }
   }
-  return { seedLegacy, seedCorrupt: () => stored.set('shark-bookkeeping:web:v3', 'broken-json'), raw: () => stored.get('shark-bookkeeping:web:v3'), loadDatabase, loadFeatures: () => sharedLoad(path.resolve(__dirname, '../src/database/features.ts')), loadAdvanced: () => sharedLoad(path.resolve(__dirname, '../src/utils/advanced.ts')), setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
+  return { seedLegacy, seedCorrupt: () => stored.set('shark-bookkeeping:web:v3', 'broken-json'), raw: () => stored.get('shark-bookkeeping:web:v3'), loadDatabase, loadFeatures: () => sharedLoad(path.resolve(__dirname, '../src/database/features.ts')), loadAdvanced: () => sharedLoad(path.resolve(__dirname, '../src/utils/advanced.ts')), loadCsv: () => sharedLoad(path.resolve(__dirname, '../src/utils/csv.ts')), setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
 }
 
 module.exports = fixture;

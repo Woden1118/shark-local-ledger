@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Keyboard, Platform, TextInput, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Category, TransactionType } from '../../types';
 import { Colors } from '../../constants/theme';
+import { FormInput } from '../common/FormInput';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { Alert } from '../common/AppDialog';
 import { CategoryGrid } from './CategoryGrid';
@@ -150,7 +151,7 @@ export function TransactionEntryForm({ onClose, datePickerOpen, onDatePickerChan
               <Text style={styles.modeHint}>{mode === 'categories' ? (preferences.categorySort === 'manual' ? '自定义顺序' : '最近使用优先') : '点选后可修改'}</Text>
               {mode === 'categories' ? <TouchableOpacity style={styles.searchButton} onPress={() => { setCategorySearchOpen(value => !value); setCategoryQuery(''); }} accessibilityRole="button" accessibilityLabel="搜索记账分类"><Ionicons name={categorySearchOpen ? 'close' : 'search-outline'} size={18} color={Colors.textSecondary} /></TouchableOpacity> : null}
             </View>
-            {mode === 'categories' && categorySearchOpen ? <TextInput style={styles.categorySearch} value={categoryQuery} onChangeText={setCategoryQuery} placeholder="搜索分类名称" accessibilityLabel="分类搜索关键词" /> : null}
+            {mode === 'categories' && categorySearchOpen ? <FormInput compact accent={preferences.accent} containerStyle={styles.categorySearch} value={categoryQuery} onChangeText={setCategoryQuery} placeholder="搜索分类名称" accessibilityLabel="分类搜索关键词" /> : null}
             {mode === 'categories' ? <CategoryGrid categories={currentCategories} selectedCategoryId={selectedCategory?.id || ''}
               onOpenSettings={openCategorySettings} searching={!!categoryQuery.trim()}
               onSelectCategory={category => { setSelectedCategory(category); setSelectedId(null); setNotice(''); setSaveError(''); }} scrollEnabled={true} />
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
   settingsBtn: { position: 'absolute', left: 12, minHeight: 44, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
   hidden: { display: 'none' },
   searchButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
-  categorySearch: { fontSize: 16, minHeight: 40, backgroundColor: '#F6F7F8', marginHorizontal: 16, marginBottom: 4, paddingHorizontal: 12, borderRadius: 8 },
+  categorySearch: { marginHorizontal: 16, marginBottom: 4 },
   selector: { flex: 1, minHeight: 0 },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 4 },
   modeButton: { minHeight: 36, minWidth: 54, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 18 }, modeActive: { backgroundColor: '#FFF4BF' },

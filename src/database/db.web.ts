@@ -225,8 +225,8 @@ export function deleteTransaction(id: string): void {
 
 export function restoreTransaction(transaction: Transaction): void {
   const state = readState();
-  state.transactions = state.transactions.filter((item) => item.id !== transaction.id);
-  saveState({ ...state, transactions: [...state.transactions, toStoredTransaction(transaction)] });
+  const transactions = state.transactions.filter((item) => item.id !== transaction.id);
+  saveState({ ...state, transactions: [...transactions, toStoredTransaction(transaction)] });
 }
 
 export function getMonthlySummary(year: number, month: number): MonthlySummary {

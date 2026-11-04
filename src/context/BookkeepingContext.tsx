@@ -157,7 +157,12 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [refreshData]);
 
   const runRecurring = useCallback(() => {
-    try { const count = features.runDueRecurring(); if (count) { setSaveFeedback(`已补记 ${count} 笔到期账单`); refreshData(); } }
+    try {
+      const previous = db.getSetting('ledger.recurring');
+      const count = features.runDueRecurring();
+      if (count) setSaveFeedback(`已补记 ${count} 笔到期账单`);
+      if (count || db.getSetting('ledger.recurring') !== previous) refreshData();
+    }
     catch { setSaveFeedback('定时账单暂未全部保存，重新打开时会继续处理'); }
   }, [refreshData]);
   useEffect(() => {

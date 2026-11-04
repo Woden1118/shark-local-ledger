@@ -7,6 +7,7 @@ import { useBookkeeping } from '../../context/BookkeepingContext';
 import { localDateString } from '../../utils/calendar';
 import { matchRemarks } from '../../utils/entryReuse';
 import { calculateAmount, pressAmountKey } from '../../utils/amountEntry';
+import { FormInput } from '../common/FormInput';
 
 interface SharkKeypadProps {
   tagsText?: string;
@@ -143,19 +144,17 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
           <Text style={styles.templateText}>存为常用</Text>
         </TouchableOpacity>
       </View>
-      <View style={[styles.remarkFrame, compact && { minHeight: 36 }, remarkEditing && styles.remarkFocused]}>
-        <Ionicons name="create-outline" size={17} color={Colors.textSecondary} />
-        <TextInput ref={remarkInput} testID="entry-remark-input"
-          style={[styles.remarkInput, compact && !remarkEditing && { height: 34 }, remarkEditing && styles.remarkInputExpanded]}
+        <FormInput ref={remarkInput} testID="entry-remark-input" compact accent={preferences.accent}
+          containerStyle={styles.remarkFrame}
+          leading={<Ionicons style={styles.remarkIcon} name="create-outline" size={17} color={Colors.textSecondary} />}
+          trailing={remark ? <TouchableOpacity style={styles.clearRemark} onPress={() => { setRemark(''); remarkInput.current?.focus(); }}
+            accessibilityRole="button" accessibilityLabel="清空备注"><Ionicons name="close-circle" size={19} color="#A0A5AC" /></TouchableOpacity> : null}
+          style={[styles.remarkInput, remarkEditing && styles.remarkInputExpanded]}
           placeholder="添加备注（选填）" placeholderTextColor="#94999F"
-          selectionColor="#D8AB16" underlineColorAndroid="transparent"
           value={remark} onChangeText={setRemark} maxLength={120}
           multiline numberOfLines={2} submitBehavior="blurAndSubmit" accessibilityLabel="备注" returnKeyType="done"
           onFocus={() => { setRemarkEditing(true); onRemarkEditingChange?.(true); }}
           onSubmitEditing={finishRemark} />
-        {remark ? <TouchableOpacity style={styles.clearRemark} onPress={() => { setRemark(''); remarkInput.current?.focus(); }}
-          accessibilityRole="button" accessibilityLabel="清空备注"><Ionicons name="close-circle" size={19} color="#A0A5AC" /></TouchableOpacity> : null}
-      </View>
     </View>
         {remarkEditing ? <ScrollView style={styles.remarkSpace} keyboardShouldPersistTaps="handled">
       <View style={styles.remarkHeader}>
@@ -172,7 +171,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
       </> : null}
       <Text style={styles.characterCount}>{remark.length} / 120</Text>
       <Text style={styles.suggestionsLabel}>标签 · 空格分隔，最多 8 个</Text>
-      <TextInput ref={tagInput} style={styles.tagsInput} value={tagsText} onChangeText={onTagsChange} placeholder="例如：旅行 家庭 可报销" accessibilityLabel="记账标签" maxLength={160} returnKeyType="done" onSubmitEditing={finishRemark} />
+      <FormInput ref={tagInput} accent={preferences.accent} containerStyle={styles.tagsInput} value={tagsText} onChangeText={onTagsChange} placeholder="例如：旅行 家庭 可报销" accessibilityLabel="记账标签" onFocus={() => { setRemarkEditing(true); onRemarkEditingChange?.(true); }} maxLength={160} returnKeyType="done" onSubmitEditing={finishRemark} />
     </ScrollView> : <View style={styles.selectorSlot}>{children}</View>}
       </View>
       {!remarkEditing ? <View style={[styles.keypadColumn, landscape && styles.landscapeKeys]}>
@@ -208,7 +207,7 @@ const styles = StyleSheet.create({
   keypadColumn: { flexShrink: 0 },
   landscapeKeys: { flex: 1, justifyContent: 'flex-end' },
   compactAmount: { paddingTop: 2, paddingBottom: 4, paddingHorizontal: 12 },
-  tagsInput: { minHeight: 42, fontSize: 16, color: Colors.textDark, backgroundColor: '#F5F6F8', borderRadius: 8, paddingHorizontal: 10, marginVertical: 8 },
+  tagsInput: { marginVertical: 8 },
   surface: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF' },
   amountPanel: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F1F1' },
   amountHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
@@ -226,11 +225,11 @@ const styles = StyleSheet.create({
   categoryName: { flexShrink: 1, color: Colors.textRegular, fontSize: 13 },
   templateToggle: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 5, flexShrink: 1, maxWidth: 120 },
   templateText: { fontSize: 12, color: Colors.textSecondary },
-  remarkFrame: { flexDirection: 'row', alignItems: 'center', minHeight: 42, paddingLeft: 12, borderRadius: 10, backgroundColor: '#F6F7F8', borderWidth: 1, borderColor: '#F6F7F8' },
-  remarkFocused: { alignItems: 'flex-start', backgroundColor: '#FFFDF3', borderColor: '#EAD78A', paddingTop: 12 },
-  remarkInput: { flex: 1, minWidth: 0, fontSize: 16, color: Colors.textDark, height: 40, paddingHorizontal: 10, paddingVertical: 7, borderWidth: 0 },
-  remarkInputExpanded: { height: 86, paddingTop: 0, textAlignVertical: 'top' },
-  clearRemark: { width: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  remarkFrame: { paddingRight: 4 },
+  remarkIcon: { marginTop: 12 },
+  remarkInput: { minHeight: 40, height: 40 },
+  remarkInputExpanded: { height: 86 },
+  clearRemark: { width: 36, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   selectorSlot: { flex: 1, minHeight: 0 },
   keysGrid: { padding: 6, gap: 4, backgroundColor: '#F2F3F4', flexShrink: 0 },
   keyRow: { flexDirection: 'row', gap: 4 },

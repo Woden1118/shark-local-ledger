@@ -196,7 +196,7 @@ export const SettingsScreen: React.FC = () => {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>数据管理与备份 (纯本地)</Text>
           <TouchableOpacity style={styles.menuRow} onPress={() => setCsvVisible(true)} accessibilityRole="button" accessibilityLabel="导入 CSV 账单">
-            <View style={styles.menuLeft}><View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}><Ionicons name="document-attach-outline" size={18} color="#987916" /></View><View style={{ flex: 1 }}><Text style={styles.menuLabel}>导入 CSV 账单</Text><Text style={styles.menuSubLabel}>文件或粘贴导入，预览确认、重复跳过</Text></View></View>
+            <View style={styles.menuLeft}><View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}><Ionicons name="document-attach-outline" size={18} color="#987916" /></View><View style={{ flex: 1 }}><Text style={styles.menuLabel}>导入 CSV 账单</Text><Text style={styles.menuSubLabel}>微信、支付宝或通用 CSV，预览后导入</Text></View></View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
           </TouchableOpacity>
 

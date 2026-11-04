@@ -5,11 +5,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Colors } from '../../constants/theme';
+import { FormInput } from './FormInput';
 
 type PromptButton = Omit<AlertButton, 'onPress'> & { onPress?: (text: string) => void };
 type DialogState = {
@@ -76,14 +76,14 @@ function DialogContent({ dialog }: { dialog: DialogState }) {
           <ScrollView style={styles.content}>
             <Text style={styles.message}>{dialog.message}</Text>
             {dialog.prompt ? (
-              <TextInput
+              <FormInput
                 value={text}
                 onChangeText={setText}
                 accessibilityLabel={dialog.title}
                 placeholder={dialog.title.includes('JSON') ? '粘贴 JSON 备份内容' : '请输入名称'}
                 multiline={dialog.title.includes('JSON')}
                 autoFocus
-                style={[styles.input, dialog.title.includes('JSON') && styles.multilineInput]}
+                containerStyle={styles.input}
               />
             ) : null}
           </ScrollView>
@@ -122,8 +122,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700', color: Colors.textDark, marginBottom: 12 },
   content: { flexGrow: 0 },
   message: { fontSize: 15, lineHeight: 23, color: Colors.textRegular },
-  input: { marginTop: 16, borderWidth: 1, borderColor: Colors.borderRegular, borderRadius: 8, padding: 12, fontSize: 16, color: Colors.textDark },
-  multilineInput: { minHeight: 140, textAlignVertical: 'top' },
+  input: { marginTop: 16 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 20 },
   button: { flexGrow: 1, minWidth: 80, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 8, alignItems: 'center', backgroundColor: Colors.primaryYellow },
   cancelButton: { backgroundColor: Colors.background },

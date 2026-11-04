@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,6 +16,7 @@ import { DailyCalendar } from '../components/home/DailyCalendar';
 import { localDateString } from '../utils/calendar';
 import { billingRange } from '../utils/advanced';
 import { TransactionType } from '../types';
+import { FormInput } from '../components/common/FormInput';
 
 interface HomeScreenProps { onOpenSettings: () => void; }
 
@@ -88,11 +89,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onOpenSettings }) => {
             </TouchableOpacity>
           </View> : null}
           <View style={styles.searchRow}>
-            <View style={styles.searchBox}>
-              <Ionicons name="search-outline" size={18} color={Colors.textSecondary} />
-              <TextInput style={styles.input} value={query} onChangeText={value => { setQuery(value); setVisibleCount(200); }} placeholder="搜索备注、分类、标签、金额" accessibilityLabel="搜索账单" returnKeyType="search" />
-              {query ? <TouchableOpacity onPress={() => setQuery('')} style={styles.clear} accessibilityRole="button" accessibilityLabel="清空搜索"><Ionicons name="close-circle" size={18} color={Colors.textSecondary} /></TouchableOpacity> : null}
-            </View>
+            <FormInput compact accent={preferences.accent} containerStyle={styles.searchBox}
+              leading={<Ionicons name="search-outline" size={18} color={Colors.textSecondary} />}
+              trailing={query ? <TouchableOpacity onPress={() => setQuery('')} style={styles.clear} accessibilityRole="button" accessibilityLabel="清空搜索"><Ionicons name="close-circle" size={18} color={Colors.textSecondary} /></TouchableOpacity> : null}
+              value={query} onChangeText={value => { setQuery(value); setVisibleCount(200); }} placeholder="搜索账单" accessibilityLabel="搜索账单" returnKeyType="search" />
             <TouchableOpacity style={[styles.filterButton, (filtersOpen || hasFilter) && styles.active]} onPress={() => setFiltersOpen(!filtersOpen)} accessibilityRole="button" accessibilityLabel="展开账单筛选" accessibilityState={{ expanded: filtersOpen }}>
               <Ionicons name="options-outline" size={18} color={Colors.textDark} /><Text style={styles.small}>筛选</Text>
             </TouchableOpacity>
@@ -146,8 +146,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF', minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 }, content: { paddingBottom: 24 },
   searchRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
-  searchBox: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, backgroundColor: '#F4F5F6', borderRadius: 8 },
-  input: { flex: 1, minWidth: 0, fontSize: 16, padding: 10, color: Colors.textDark }, clear: { padding: 8 },
+  searchBox: { flex: 1, minWidth: 0, paddingRight: 4 },
+  clear: { width: 36, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   filterButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10, borderRadius: 8, minHeight: 44 },
   small: { fontSize: 13, color: Colors.textDark }, filters: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, categoryChips: { gap: 6 },

@@ -5,7 +5,7 @@ import { fromCents, toCents } from '../database/money';
 export interface LedgerBook { id: string; name: string; color: string; createdAt: number; }
 export interface LedgerPreferences { hideAmounts: boolean; categorySort: 'recent' | 'manual'; startDay: number; accent: string; reminderTime: string; reminderEnabled: boolean; }
 export interface CategoryBudget { bookId: string; yearMonth: string; categoryId: string; amount: number; }
-export interface RecurringRule { id: string; name: string; bookId: string; frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; startDate: string; nextDate: string; endDate?: string; enabled: boolean; content: Omit<Transaction, 'id' | 'createdAt'>; }
+export interface RecurringRule { id: string; name: string; bookId: string; frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; startDate: string; nextDate: string; endDate?: string; enabled: boolean; completed?: boolean; content: Omit<Transaction, 'id' | 'createdAt'>; }
 export const DEFAULT_BOOK: LedgerBook = { id: 'default', name: '日常账本', color: '#FFDF3F', createdAt: 0 };
 export const DEFAULT_PREFERENCES: LedgerPreferences = { hideAmounts: false, categorySort: 'recent', startDay: 1, accent: '#FFDF3F', reminderTime: '21:00', reminderEnabled: false };
 export const ACCENTS = ['#FFDF3F', '#A7E8CD', '#F8C7DC', '#B8DCFF'];
@@ -35,10 +35,33 @@ export function nextOccurrence(rule: Pick<RecurringRule, 'frequency' | 'startDat
   if (year > 9999) return '9999-12-31';
   return calendarDateString([year, month, Math.min(anchorDay, daysInMonth(year, month))]);
 }
+/** Seek without replaying years of paused daily rules. Keep the original date anchor. */
+export function occurrenceOnOrAfter(rule: Pick<RecurringRule, 'frequency' | 'startDate' | 'nextDate'>, from: string): string {
+  if (rule.nextDate >= from) return rule.nextDate;
+  const [year, month] = from.split('-').map(Number);
+  const [nextYear, nextMonth] = rule.nextDate.split('-').map(Number);
+  const [, anchorMonth, anchorDay] = rule.startDate.split('-').map(Number);
+  let candidate: string;
+  if (rule.frequency === 'daily' || rule.frequency === 'weekly') {
+    const start = new Date(rule.nextDate + 'T12:00:00Z');
+    const gap = Math.ceil((new Date(from + 'T12:00:00Z').getTime() - start.getTime()) / 86400000);
+    const interval = rule.frequency === 'daily' ? 1 : 7;
+    start.setUTCDate(start.getUTCDate() + Math.ceil(gap / interval) * interval);
+    return start.getUTCFullYear() > 9999 ? '9999-12-31' : calendarDateString([start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate()]);
+  }
+  const targetYear = Math.max(nextYear, year);
+  const targetMonth = rule.frequency === 'yearly' ? anchorMonth : year === nextYear ? Math.max(nextMonth, month) : month;
+  candidate = calendarDateString([targetYear, targetMonth, Math.min(anchorDay, daysInMonth(targetYear, targetMonth))]);
+  if (candidate < from) candidate = nextOccurrence(rule, candidate);
+  return candidate;
+}
+export function isRecurringFinished(rule: RecurringRule): boolean {
+  return rule.completed === true || Boolean(rule.endDate && rule.nextDate > rule.endDate);
+}
 export function categoryBudgetProgress(rows: Transaction[], budgets: CategoryBudget[], bookId: string, yearMonth: string, startDay = 1) {
   const [y, m] = yearMonth.split('-').map(Number); const range = billingRange(y, m, startDay);
   return budgets.filter(item => item.bookId === bookId && item.yearMonth === yearMonth).map(item => {
-    const spent = rows.filter(row => row.type === 'expense' && row.categoryId === item.categoryId && row.date >= range.start && row.date <= range.end)
+    const spent = rows.filter(row => (row.bookId || 'default') === bookId && row.type === 'expense' && row.categoryId === item.categoryId && row.date >= range.start && row.date <= range.end)
       .reduce((sum, row) => sum + toCents(row.amount), 0);
     return { ...item, spent: fromCents(spent), remaining: fromCents(toCents(item.amount) - spent) };
   });

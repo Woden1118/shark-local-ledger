@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   Modal,
-  TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
   KeyboardAvoidingView,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
+import { FormInput } from '../common/FormInput';
 
 interface BudgetModalProps {
   visible: boolean;
@@ -27,7 +27,7 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
   // so switching months never shows the previous month's amount.
   useEffect(() => {
     if (!visible) return;
-    const timeout = setTimeout(() => setVal(budget > 0 ? budget.toString() : ''), 0);
+    const timeout = setTimeout(() => { setVal(budget > 0 ? budget.toString() : ''); setError(''); }, 0);
     return () => clearTimeout(timeout);
   }, [visible, budget]);
 
@@ -55,20 +55,20 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
                   本月当前已支出: ¥{money(monthlySummary.totalExpense)}
                 </Text>
 
-                <View style={styles.inputContainer}>
-                  <Text style={styles.currencySymbol}>¥</Text>
-                  <TextInput
+                  <FormInput
+                    variant="amount"
+                    accent={preferences.accent}
+                    error={!!error}
+                    containerStyle={styles.inputContainer}
                     style={styles.input}
                     value={val}
-                    onChangeText={setVal}
-                    keyboardType="numeric"
-                    placeholder="请输入预算金额"
-                    placeholderTextColor={Colors.textPlaceholder}
+                    onChangeText={value => { setVal(value); setError(''); }}
+                    placeholder="0.00"
                     autoFocus
                     accessibilityLabel="本月预算金额"
                     returnKeyType="done"
+                    onSubmitEditing={handleSave}
                   />
-                </View>
 
                 {error ? <Text style={{ color: '#B42318', fontSize: 12, marginBottom: 8 }} accessibilityRole="alert">{error}</Text> : null}
                 <View style={styles.btnRow}>
@@ -102,6 +102,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
+    maxWidth: 420,
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 24,
@@ -119,25 +120,12 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: Colors.primaryYellow,
     marginTop: 20,
-    paddingBottom: 8,
-  },
-  currencySymbol: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: Colors.textDark,
-    marginRight: 8,
   },
   input: {
-    flex: 1,
-    minWidth: 0,
     fontSize: 24,
+    lineHeight: 32,
     fontWeight: '700',
-    color: Colors.textDark,
   },
   btnRow: {
     flexDirection: 'row',
