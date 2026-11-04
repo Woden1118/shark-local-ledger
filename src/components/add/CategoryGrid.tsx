@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Category } from '../../types';
@@ -28,6 +29,8 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
   searching = false,
   scrollEnabled = true,
 }) => {
+  const { height, width } = useWindowDimensions();
+  const compact = height < 480 && width > height;
   const { triggerHaptic } = useBookkeeping();
 
   const handlePress = (cat: Category) => {
@@ -38,7 +41,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
   return (
     <ScrollView
       style={[styles.container, scrollEnabled ? styles.scrollable : styles.expanded]}
-      contentContainerStyle={styles.contentContainer}
+      contentContainerStyle={[styles.contentContainer, compact && { paddingVertical: 6 }]}
       showsVerticalScrollIndicator={false}
       scrollEnabled={scrollEnabled}
       nestedScrollEnabled
@@ -57,7 +60,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
           return (
             <TouchableOpacity
               key={cat.id}
-              style={styles.itemWrapper}
+              style={[styles.itemWrapper, compact && { marginBottom: 8 }]}
               activeOpacity={0.7}
               onPress={() => handlePress(cat)}
               accessibilityRole="button"
@@ -67,6 +70,7 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
               <View
                 style={[
                   styles.iconCircle,
+                  compact && styles.compactCircle,
                   isSelected && styles.iconCircleActive,
                 ]}
               >
@@ -87,10 +91,10 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
             </TouchableOpacity>
           );
           })}
-          <TouchableOpacity style={styles.itemWrapper} activeOpacity={0.7}
+          <TouchableOpacity style={[styles.itemWrapper, compact && { marginBottom: 8 }]} activeOpacity={0.7}
             onPress={() => { triggerHaptic('selection'); onOpenSettings(); }}
             accessibilityRole="button" accessibilityLabel="分类列表设置" testID="category-grid-settings">
-            <View style={[styles.iconCircle, styles.settingsCircle]}>
+            <View style={[styles.iconCircle, compact && styles.compactCircle, styles.settingsCircle]}>
               <Ionicons name="settings-outline" size={24} color="#8B6B11" />
             </View>
             <Text style={[styles.nameLabel, styles.settingsLabel]}>分类设置</Text>
@@ -138,6 +142,7 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  compactCircle: { width: 36, height: 36, borderRadius: 18, marginBottom: 3 },
   settingsCircle: { backgroundColor: '#FFF7D8', borderWidth: 1, borderColor: '#F0D778' },
   settingsLabel: { color: '#8B6B11', fontWeight: '600' },
   nameLabel: {

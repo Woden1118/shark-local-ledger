@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   surface: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF' },
   amountPanel: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1F1F1' },
   amountHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
-  amountLabel: { fontSize: 13, color: Colors.textSecondary },
+  amountLabel: { flex: 1, minWidth: 0, marginRight: 8, fontSize: 13, color: Colors.textSecondary },
   dateButton: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, paddingHorizontal: 10, borderRadius: 18, backgroundColor: '#F5F5F2' },
   dateText: { fontSize: 13, color: Colors.textRegular, fontWeight: '500' },
   amountLine: { flexDirection: 'row', alignItems: 'baseline', minHeight: 54, overflow: 'hidden' },

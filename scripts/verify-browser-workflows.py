@@ -20,7 +20,7 @@ def run():
   def tab(name):page.get_by_role('tab',name=name,exact=True).click()
   def data():return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
   def new_bill(amount,note,tags='',date=None):
-   button('记一笔').click();button('分类 餐饮').click()
+   button('记一笔').click();expect(page.get_by_role('button',name=re.compile('^记账日期 '))).to_be_in_viewport(ratio=1);button('分类 餐饮').click()
    if date:expect(page.get_by_test_id('keypad-date-button')).to_have_attribute('aria-label','键盘选择日期 '+date)
    for digit in str(amount):button('小数点' if digit=='.' else '数字 '+digit).click()
    page.get_by_role('textbox',name='备注',exact=True).fill(note)
@@ -31,7 +31,7 @@ def run():
    page.set_viewport_size({'width':320,'height':568});button('记一笔').click()
    page.get_by_test_id('category-grid-settings').scroll_into_view_if_needed()
    expect(page.get_by_test_id('category-grid-settings')).to_be_in_viewport();expect(button('保存账单')).to_be_in_viewport()
-   page.set_viewport_size({'width':844,'height':390});expect(button('保存账单')).to_be_in_viewport();expect(button('分类 餐饮')).to_be_visible()
+   page.set_viewport_size({'width':844,'height':390});expect(button('保存账单')).to_be_in_viewport();button('分类 餐饮').scroll_into_view_if_needed();expect(button('分类 餐饮')).to_be_in_viewport(ratio=1)
    button('取消记账').click();page.set_viewport_size({'width':390,'height':844})
    new_bill('8','标签账单','家庭 午餐')
    assert data()['transactions'][0]['tags']==['家庭','午餐']
@@ -47,7 +47,7 @@ def run():
    tab('我的');button('分类预算').click();page.get_by_role('textbox',name='分类预算金额',exact=True).fill('50');button('保存分类预算').click()
    expect(page.get_by_text('已用 ¥17.00',exact=False)).to_be_visible();button('设置总预算为分类预算合计').click();button('关闭记账工具').click()
    print('PASS browser: daily calendar, backdated draft, chart drill-down and category budgets',flush=True)
-   button('账本管理').click();page.get_by_role('textbox',name='账本名称',exact=True).fill('旅行账本');button('保存账本').click();button('切换账本 旅行账本').click()
+   button('账本管理').click();page.get_by_role('textbox',name='账本名称',exact=True).fill('旅行账本旅行账本旅行账本旅行账本旅行账本');button('保存账本').click();button('切换账本 旅行账本旅行账本旅行账本旅行账本旅行账本').click()
    tab('明细');new_bill('20','旅行账单','出差')
    tab('我的');button('定时记账').click();button('新增定时记账').click()
    page.get_by_role('textbox',name='定时规则名称',exact=True).fill('每月订阅');page.get_by_role('textbox',name='定时金额',exact=True).fill('10');button('选择 餐饮').click();button('保存定时规则').click()
