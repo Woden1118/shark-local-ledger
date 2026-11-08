@@ -282,7 +282,7 @@ export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Tra
 export function updateTransaction(tx: Transaction): void {
   const db = getDatabase();
   const cents = toCents(tx.amount);
-  db.runSync(
+  const result = db.runSync(
     'UPDATE transactions SET amount = ?, amountCents = ?, type = ?, categoryId = ?, categoryName = ?, categoryIcon = ?, categoryColor = ?, remark = ?, date = ?, updatedAt = ?, bookId = ?, tags = ? WHERE id = ?;',
     [
       fromCents(cents),
@@ -300,6 +300,7 @@ export function updateTransaction(tx: Transaction): void {
       tx.id,
     ]
   );
+  if (result.changes === 0) throw new Error('这笔账单已被删除，请返回明细后重新记账。');
 }
 
 export function getAllTransactions(allBooks = false): Transaction[] {

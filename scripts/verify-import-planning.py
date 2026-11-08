@@ -26,9 +26,12 @@ def run():
   page.on('pageerror', lambda error: errors.append(str(error)))
   def button(name): return page.get_by_role('button', name=name, exact=True)
   def field(name): return page.get_by_role('textbox', name=name, exact=True)
+  def expand(name):
+   if button(name).get_attribute('aria-expanded') != 'true': button(name).click()
   def data(): return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))', KEY)
   try:
    page.goto(BASE); page.get_by_role('tab', name='我的', exact=True).click()
+   expand('数据备份与导入')
    button('导入 CSV 账单').click(); field('CSV 账单内容').fill(WECHAT); button('预览 CSV 导入').click()
    expect(page.get_by_text('已识别：微信支付账单', exact=True)).to_be_visible()
    expect(page.get_by_text('新增 2 笔', exact=True)).to_be_visible()
@@ -48,6 +51,7 @@ def run():
    button('关闭 CSV 导入').click()
    print('PASS browser: platform CSV preview, exclusions, import, exact totals and repeated import', flush=True)
 
+   expand('更多设置')
    button('定时记账').click(); button('新增定时记账').click()
    field('定时规则名称').fill('每日餐费'); field('定时金额').fill('15.50')
    button('选择 餐饮').click(); button('每天').click(); button('保存定时规则').click()
@@ -67,7 +71,7 @@ def run():
    expect(page.get_by_text('未来 30 天没有待记账单', exact=True)).to_be_visible()
    button('恢复规则 每日餐费').click()
    expect(page.get_by_text(day_after + ' · 餐饮', exact=True)).to_have_count(1)
-   button('关闭记账工具').click(); page.reload(); button('定时记账').click()
+   button('关闭记账工具').click(); page.reload(); expand('更多设置'); button('定时记账').click()
    assert len(data()['transactions']) == 4
    assert json.loads(data()['settings']['ledger.recurring']['value'])[0]['nextDate'] == day_after
    print('PASS browser: upcoming plans, confirmed skip, pause/resume and persistence without duplicate billing', flush=True)

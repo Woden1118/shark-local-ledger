@@ -78,7 +78,7 @@ export function mergeLedgerSetting(key: string, current: string, incoming: strin
 export function reminderCalendar(time: string): string {
   const today = localDateString().replaceAll('-', '');
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Local Ledger//Daily Reminder//ZH', 'BEGIN:VEVENT', 'UID:daily-bookkeeping@local-ledger',
-    `DTSTART:${today}T${time.replace(':', '')}00`, 'RRULE:FREQ=DAILY', 'SUMMARY:记一笔今天的收支', 'DESCRIPTION:打开鲨鱼本地记账，补齐今天的账单。',
+    `DTSTART:${today}T${time.replace(':', '')}00`, 'RRULE:FREQ=DAILY', 'SUMMARY:记一笔今天的收支', 'DESCRIPTION:打开Woden 记账本，补齐今天的账单。',
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:记账提醒', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
 }
 

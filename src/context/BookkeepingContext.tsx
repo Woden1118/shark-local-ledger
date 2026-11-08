@@ -13,6 +13,7 @@ import {
 import { localDateString } from '../utils/calendar';
 import * as db from '../database/db';
 import { EntryContent, entrySignature } from '../utils/entryReuse';
+import { Alert } from '../components/common/AppDialog';
 
 interface BookkeepingContextType {
   lockRequested: number;
@@ -208,16 +209,26 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const removeTransaction = (id: string) => {
     const deleted = db.getTransaction(id);
-    if (deleted) lastDeletedTransaction.current = deleted;
+    if (!deleted) throw new Error('这笔账单已被删除，请刷新明细。');
     db.deleteTransaction(id);
+    lastDeletedTransaction.current = deleted;
     triggerHaptic('warning');
     refreshData();
   };
 
   const undoRemoveTransaction = () => {
     if (!lastDeletedTransaction.current) return;
-    db.restoreTransaction(lastDeletedTransaction.current);
+    try {
+      db.restoreTransaction(lastDeletedTransaction.current);
+    } catch {
+      Alert.alert('撤销失败', '账单暂未恢复，请重试。', [
+        { text: '取消', style: 'cancel' },
+        { text: '重试', onPress: undoRemoveTransaction },
+      ]);
+      return;
+    }
     lastDeletedTransaction.current = null;
+    setSaveFeedback('账单已恢复');
     triggerHaptic('success');
     refreshData();
   };

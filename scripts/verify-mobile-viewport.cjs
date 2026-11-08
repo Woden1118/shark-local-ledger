@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../public/app-viewport.js'), 'utf8');
 function harness(withVisualViewport = true, installed = false) {
   const styles = new Map(), windowEvents = new Map(), viewportEvents = new Map(), documentEvents = new Map();
-  const frames = [];
+  const frames = [], timers = [];
   const viewport = { width: 390, height: 760, offsetTop: 0, offsetLeft: 0, scale: 1, addEventListener: (name, callback) => viewportEvents.set(name, callback) };
   const metrics = { vh: 844, dvh: 844, topInset: 59 };
   const probe = { style: {}, setAttribute() {}, getBoundingClientRect: () => ({ height: probe.style.height === '100dvh' ? metrics.dvh : metrics.vh }) };
@@ -21,10 +21,10 @@ function harness(withVisualViewport = true, installed = false) {
     visualViewport: withVisualViewport ? viewport : undefined,
     addEventListener: (name, callback) => windowEvents.set(name, callback),
     requestAnimationFrame: callback => { frames.push(callback); return frames.length; },
-    setTimeout: callback => { callback(); },
+    setTimeout: (callback, delay) => { timers.push({ callback, delay }); },
   };
   vm.runInNewContext(source, { window, document });
-  return { styles, window, viewport, document, metrics, windowEvents, viewportEvents, documentEvents, frames, flush: () => { while (frames.length) frames.shift()(); } };
+  return { styles, window, viewport, document, metrics, windowEvents, viewportEvents, documentEvents, frames, timers, runTimers: () => { timers.splice(0).forEach(timer => timer.callback()); }, flush: () => { while (frames.length) frames.shift()(); } };
 }
 const test = harness();
 assert.equal(test.styles.get('--app-viewport-height'), '760px', 'Initial height must exclude Safari toolbar');
@@ -77,7 +77,10 @@ assert.equal(pwa.styles.get('--app-viewport-top'), '24px');
 assert.equal(pwa.styles.get('--app-bottom-inset'), '0px', 'No home-indicator spacer above the software keyboard');
 pwa.document.activeElement = null;
 pwa.documentEvents.get('focusout')(); pwa.flush();
-assert.equal(pwa.styles.get('--app-viewport-height'), '852px', 'Restore full layout even if WebKit still reports keyboard height');
+assert.equal(pwa.styles.get('--app-viewport-height'), '430px', 'Blur must not resize the app before the keyboard starts closing');
+assert.equal(pwa.styles.get('--app-keyboard-height'), '422px');
+pwa.runTimers(); pwa.flush();
+assert.equal(pwa.styles.get('--app-viewport-height'), '852px', 'Recover if WebKit never reports its final keyboard dismissal metrics');
 assert.equal(pwa.styles.get('--app-viewport-top'), '0px');
 assert.equal(pwa.styles.get('--app-bottom-inset'), 'env(safe-area-inset-bottom, 0px)');
 // Opaque status bar: the OS gives the page only 793px. Do not draw under it.
@@ -92,3 +95,28 @@ pwa.metrics.vh = 852; pwa.metrics.dvh = 793; pwa.metrics.topInset = 59; pwa.view
 pwa.windowEvents.get('orientationchange')(); pwa.flush();
 assert.equal(pwa.styles.get('--app-viewport-height'), '852px');
 console.log('PASS: standalone underreported height, overlay/opaque status bars, keyboard-only resizing, stale dismissal and rotation recovery');
+
+// Every opening/closing frame must publish the exact layout delta for the dock.
+const animation = harness(true, true);
+animation.viewport.height = 844; animation.windowEvents.get('pageshow')(); animation.flush();
+animation.document.activeElement = { tagName: 'INPUT', type: 'text' };
+animation.documentEvents.get('focusin')(); animation.flush();
+assert.equal(animation.styles.get('--app-keyboard-height'), '0px');
+for (const height of [824, 784, 724, 644, 564, 484]) {
+  animation.viewport.height = height; animation.viewportEvents.get('resize')(); animation.flush();
+  assert.equal(animation.styles.get('--app-viewport-height'), `${height}px`);
+  assert.equal(animation.styles.get('--app-keyboard-height'), `${844 - height}px`);
+}
+animation.document.activeElement = null; animation.documentEvents.get('focusout')(); animation.flush();
+assert.equal(animation.styles.get('--app-viewport-height'), '484px', 'Hold keyboard geometry through blur');
+for (const height of [564, 644, 724, 784, 824, 844]) {
+  animation.viewport.height = height; animation.viewportEvents.get('resize')(); animation.flush();
+  assert.equal(animation.styles.get('--app-keyboard-height'), `${844 - height}px`);
+}
+// An old blur fallback must never clear a subsequently focused keyboard.
+animation.document.activeElement = { tagName: 'INPUT', type: 'text' };
+animation.documentEvents.get('focusin')(); animation.flush();
+animation.viewport.height = 484; animation.viewportEvents.get('resize')(); animation.flush();
+animation.runTimers(); animation.flush();
+assert.equal(animation.styles.get('--app-keyboard-height'), '360px');
+console.log('PASS: continuous keyboard geometry, latched dismissal and stale-blur focus protection');

@@ -1,6 +1,6 @@
 import { DayGroup, Transaction, TransactionType, TrendPoint } from '../types';
 import { fromCents, toCents } from '../database/money';
-import { billingRange } from './advanced';
+import { billingMonthForDate, billingRange } from './advanced';
 import { localDateString } from './calendar';
 
 export interface LedgerFilter {
@@ -47,6 +47,19 @@ export function groupTransactions(rows: Transaction[]): DayGroup[] {
   return [...groups.values()];
 }
 
+/** Limit rendered rows without turning a partially visible day's total into a partial total. */
+export function visibleTransactionGroups(rows: Transaction[], limit: number): DayGroup[] {
+  let remaining = Math.max(0, Math.floor(limit));
+  const visible: DayGroup[] = [];
+  for (const group of groupTransactions(rows)) {
+    if (remaining <= 0) break;
+    const transactions = group.transactions.slice(0, remaining);
+    visible.push({ ...group, transactions });
+    remaining -= transactions.length;
+  }
+  return visible;
+}
+
 // Annual charts use twelve monthly totals instead of hundreds of overlapping days.
 export function aggregateMonthlyTrend(points: TrendPoint[]): TrendPoint[] {
   const months = new Map<string, number>();
@@ -70,6 +83,18 @@ export function shiftPeriod(date: string, period: 'week' | 'month' | 'year', del
   else if (period === 'month') value.setFullYear(y, m - 1 + delta, 1);
   else value.setFullYear(y + delta, 0, 1);
   return localDateString(value);
+}
+
+/** Monthly queries use a billing-month label, while week/year queries use an actual date. */
+export function billingMonthReference(date: string, startDay = 1): string {
+  const [year, month] = billingMonthForDate(date, startDay);
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
+}
+
+/** Start with today in the current billing month, or its first day when browsing history. */
+export function billingMonthAnchor(year: number, month: number, startDay = 1, today = localDateString()): string {
+  const range = billingRange(year, month, startDay);
+  return today >= range.start && today <= range.end ? today : range.start;
 }
 
 export function dailyBudget(budget: number, expense: number, year: number, month: number, today = new Date(), startDay = 1): number | null {

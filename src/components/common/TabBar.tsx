@@ -1,11 +1,11 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Colors } from '../../constants/theme';
+import { IconSizes, Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { BottomBarFrame } from './BottomBarFrame';
 
-const TAB_BAR_HEIGHT = 74;
+const TAB_BAR_HEIGHT = 70;
 
 export type TabType = 'home' | 'charts' | 'books' | 'settings';
 
@@ -15,11 +15,11 @@ interface TabBarProps {
 }
 
 const NAV_ITEMS = [
-  { key: 'home', label: '明细', icon: 'document-text-outline', activeIcon: 'document-text' },
-  { key: 'charts', label: '图表', icon: 'pie-chart-outline', activeIcon: 'pie-chart' },
+  { key: 'home', label: '明细', icon: 'document-text-outline', activeIcon: 'document-text-outline' },
+  { key: 'charts', label: '图表', icon: 'pie-chart-outline', activeIcon: 'pie-chart-outline' },
   { key: 'add', label: '记账' },
-  { key: 'books', label: '账本', icon: 'wallet-outline', activeIcon: 'wallet' },
-  { key: 'settings', label: '我的', icon: 'person-outline', activeIcon: 'person' },
+  { key: 'books', label: '账本', icon: 'wallet-outline', activeIcon: 'wallet-outline' },
+  { key: 'settings', label: '我的', icon: 'person-outline', activeIcon: 'person-outline' },
 ] as const;
 
 export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
@@ -47,7 +47,7 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
                 accessibilityHint="打开记账面板"
               >
                 <View style={[styles.addCircle, { backgroundColor: preferences.accent }]} testID="add-transaction-circle">
-                  <Ionicons name="add" size={30} color={Colors.textDark} />
+                  <Ionicons name="add" size={IconSizes.category} color={Colors.textDark} />
                 </View>
                 <Text
                   testID="tab-label-add"
@@ -69,13 +69,14 @@ export const TabBar: React.FC<TabBarProps> = ({ activeTab, onTabChange }) => {
               activeOpacity={0.7}
               onPress={() => handleTabPress(item.key)}
               accessibilityRole="tab"
+              aria-selected={selected}
               accessibilityState={{ selected }}
               accessibilityLabel={item.label}
             >
               <View style={styles.iconSlot} testID={`tab-icon-${item.key}`}>
                 <Ionicons
                   name={selected ? item.activeIcon : item.icon}
-                  size={23}
+                  size={IconSizes.navigation}
                   color={selected ? Colors.textDark : Colors.textSecondary}
                 />
               </View>
@@ -116,7 +117,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
     paddingBottom: 4,
-    gap: 4,
+    gap: 2,
   },
   iconSlot: {
     height: 50,
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: '400',
     color: Colors.textSecondary,
@@ -142,11 +143,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryYellow,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: Colors.cardBackground,
   },
   addLabel: {
     color: Colors.textDark,
-    fontWeight: '600',
+    fontWeight: '500',
   },
 });

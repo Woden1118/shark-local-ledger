@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { G, Circle, Text as SvgText } from 'react-native-svg';
 import { ChartSlice } from './ChartSlice';
 import { CategoryStat } from '../../types';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 
 interface DonutPieChartProps {
@@ -35,13 +35,13 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
             cy={center}
             r={outerRadius}
             fill="none"
-            stroke="#EAEAEA"
+            stroke={Colors.borderLight}
             strokeWidth={35}
           />
-          <SvgText
+          <SvgText fontFamily="sans-serif"
             x={center}
             y={center}
-            fontSize="14"
+            fontSize={Typography.body.fontSize}
             fill={Colors.textMuted}
             textAnchor="middle"
             alignmentBaseline="middle"
@@ -164,7 +164,7 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
               <Text style={styles.centerLabel}>
                 {type === 'expense' ? '总支出' : '总收入'}
               </Text>
-              <Text style={styles.centerTotalAmount} numberOfLines={1}>
+              <Text style={styles.centerTotalAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
                 ¥{money(totalAmount)}
               </Text>
               <Text style={styles.centerHint}>点击查看</Text>
@@ -199,18 +199,13 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
 
 const styles = StyleSheet.create({
   chartCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: Colors.cardBackground,
+    borderRadius: Layout.cardRadius,
     paddingVertical: 16,
     paddingHorizontal: 12,
     alignItems: 'center',
-    marginHorizontal: 16,
+    marginHorizontal: Layout.page,
     marginTop: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
   },
   svgWrapper: {
     position: 'relative',
@@ -225,35 +220,31 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   centerLabel: {
-    fontSize: 12,
+    ...Typography.caption,
     color: Colors.textSecondary,
-    fontWeight: '500',
   },
   centerTotalAmount: {
-    fontSize: 16,
-    fontWeight: '800',
+    ...Typography.stat,
     color: Colors.textDark,
     marginTop: 2,
   },
   centerHint: {
-    fontSize: 10,
+    ...Typography.caption,
     color: Colors.textMuted,
     marginTop: 2,
   },
   centerCategoryName: {
-    fontSize: 13,
-    fontWeight: '700',
+    ...Typography.body,
+    fontWeight: '500',
     color: Colors.textDark,
   },
   centerPercentage: {
-    fontSize: 16,
-    fontWeight: '800',
+    ...Typography.stat,
     color: Colors.primaryYellowDark,
     marginVertical: 1,
   },
   centerAmount: {
-    fontSize: 12,
-    fontWeight: '600',
+    ...Typography.body,
     color: Colors.textRegular,
   },
   legendRow: {
@@ -269,11 +260,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 12,
-    backgroundColor: '#F5F6F8',
+    borderRadius: Layout.controlRadius,
+    backgroundColor: Colors.background,
   },
   legendChipSelected: {
-    backgroundColor: '#FFF8D6',
+    backgroundColor: Colors.primaryYellowLight,
     borderWidth: 1,
     borderColor: Colors.primaryYellow,
   },
@@ -284,11 +275,13 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   legendText: {
-    fontSize: 12,
+    ...Typography.caption,
     color: Colors.textDark,
-    fontWeight: '500',
   },
   emptyContainer: {
+    backgroundColor: Colors.cardBackground,
+    marginHorizontal: Layout.page,
+    borderRadius: Layout.cardRadius,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 32,

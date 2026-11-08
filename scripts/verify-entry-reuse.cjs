@@ -46,3 +46,12 @@ assert.equal(entryRemarkCandidates(rows, templates, 'expense', 'custom-food').jo
 assert.equal(JSON.stringify(rows), snapshot);
 assert.equal(JSON.stringify(templates), templateSnapshot, 'Suggestions must not modify saved templates');
 console.log('PASS: recent-content deduplication, backdated entry ordering, strict category/type note isolation, note matching and source immutability');
+
+const many = Array.from({length: 15}, (_, i) => ({...base, id: 'note-' + i, createdAt: i + 100, remark: '备注' + i}));
+const limited = entryRemarkCandidates(many, [], 'expense', 'food');
+assert.equal(limited.length, 10);
+assert.equal(limited[0], '备注14');
+assert.equal(limited[9], '备注5');
+assert.equal(many.length, 15, 'Limiting shortcuts must not delete bills');
+assert.equal(matchRemarks(limited, '').length, 10);
+console.log('PASS: ten most recent distinct category shortcuts, original bills preserved');

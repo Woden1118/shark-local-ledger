@@ -1,3 +1,4 @@
+import { Colors, Typography, Layout, IconSizes } from '../../constants/theme';
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, AppState, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,7 +40,7 @@ export function PrivacyGate({ children }: { children: React.ReactNode }) {
   };
   return <>{children}{locked && config ? <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={() => {}}>
     <SafeAreaView style={styles.screen}>
-      <View style={[styles.lockIcon, { backgroundColor: preferences.accent }]}><Ionicons name="lock-closed-outline" size={36} color="#333333" /></View>
+      <View style={[styles.lockIcon, { backgroundColor: preferences.accent }]}><Ionicons name="lock-closed-outline" size={IconSizes.category} color={Colors.textDark} /></View>
       <Text style={styles.title}>账本已锁定</Text><Text style={styles.hint}>{recovery ? '输入恢复码将解锁并关闭隐私锁。' : '输入六位解锁码，继续查看本机账本。'}</Text>
       <FormInput accent={preferences.accent} error={!!error} editable={!busy} variant={recovery ? 'text' : 'pin'} containerStyle={styles.pinInput} style={recovery ? styles.recoveryInput : undefined} value={pin} onChangeText={value => { setPin(value); setError(''); }} secureTextEntry={!recovery} keyboardType={recovery ? 'default' : 'number-pad'} maxLength={recovery ? 40 : 6} accessibilityLabel={recovery ? '隐私锁恢复码' : '账本解锁码'} returnKeyType="done" onSubmitEditing={() => { void unlock(); }} autoCapitalize="none" autoCorrect={false} />
       {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
@@ -71,17 +72,21 @@ export function PrivacySettings() {
     <Text style={styles.label}>{enabled ? '新解锁码' : '六位数字解锁码'}</Text><FormInput accent={preferences.accent} variant="pin" editable={!busy} value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={6} accessibilityLabel="设置隐私解锁码" />
     <Text style={styles.label}>再输入一次</Text><FormInput accent={preferences.accent} variant="pin" editable={!busy} value={confirmation} onChangeText={setConfirmation} keyboardType="number-pad" secureTextEntry maxLength={6} accessibilityLabel="确认隐私解锁码" />
     <TouchableOpacity style={[styles.primary, { backgroundColor: preferences.accent }]} onPress={() => { void save(); }} disabled={busy} accessibilityRole="button" accessibilityLabel="保存隐私锁"><Text style={styles.text}>{busy ? '保存中…' : '保存隐私锁'}</Text></TouchableOpacity>
-    {enabled ? <View style={styles.row}><TouchableOpacity style={styles.action} onPress={lockApp} accessibilityRole="button" accessibilityLabel="立即锁定账本"><Text style={styles.text}>立即锁定</Text></TouchableOpacity><TouchableOpacity style={styles.action} onPress={() => { void disable(); }} accessibilityRole="button" accessibilityLabel="关闭隐私锁"><Text style={styles.error}>关闭隐私锁</Text></TouchableOpacity></View> : null}
-    {recovery ? <View style={styles.recovery}><Text style={styles.label}>请妥善保存恢复码</Text><Text selectable style={styles.code} testID="privacy-recovery-code">{recovery}</Text><Text style={styles.hint}>忘记解锁码时可用它恢复访问；此码只在本次设置后显示，也不会包含在账本备份里。</Text><TouchableOpacity style={styles.action} accessibilityRole="button" accessibilityLabel="保存隐私恢复码" onPress={() => { void exportTextFile(`鲨鱼本地记账恢复码：\n${recovery}\n请勿与他人分享。`, '账本隐私恢复码.txt', { mimeType: 'text/plain', title: '保存恢复码', uti: 'public.plain-text' }).catch(() => setError('恢复码保存失败，可先长按复制记录')); }}><Text style={styles.text}>保存恢复码文件</Text></TouchableOpacity></View> : null}
+    {enabled ? <View style={styles.row}><TouchableOpacity style={styles.action} onPress={lockApp} accessibilityRole="button" accessibilityLabel="立即锁定账本"><Text style={styles.text}>立即锁定</Text></TouchableOpacity><TouchableOpacity style={styles.action} onPress={() => { void disable(); }} accessibilityRole="button" accessibilityLabel="关闭隐私锁"><Text style={[styles.text, styles.dangerText]}>关闭隐私锁</Text></TouchableOpacity></View> : null}
+    {recovery ? <View style={styles.recovery}><Text style={styles.label}>请妥善保存恢复码</Text><Text selectable style={styles.code} testID="privacy-recovery-code">{recovery}</Text><Text style={styles.hint}>忘记解锁码时可用它恢复访问；此码只在本次设置后显示，也不会包含在账本备份里。</Text><TouchableOpacity style={styles.action} accessibilityRole="button" accessibilityLabel="保存隐私恢复码" onPress={() => { void exportTextFile(`Woden 记账本恢复码：\n${recovery}\n请勿与他人分享。`, '账本隐私恢复码.txt', { mimeType: 'text/plain', title: '保存恢复码', uti: 'public.plain-text' }).catch(() => setError('恢复码保存失败，可先长按复制记录')); }}><Text style={styles.text}>保存恢复码文件</Text></TouchableOpacity></View> : null}
     {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
   </ScrollView>;
 }
 const styles = StyleSheet.create({
-  screen: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', paddingHorizontal: 24 },
-  lockIcon: { width: 80, height: 80, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
-  title: { fontSize: 22, fontWeight: '600', color: '#333333', marginBottom: 12 }, hint: { fontSize: 13, lineHeight: 21, color: '#888888' }, text: { color: '#333333', fontSize: 15, fontWeight: '600' },
-  pinInput: { width: '100%', maxWidth: 340, marginVertical: 24 },
-  recoveryInput: { textAlign: 'left', letterSpacing: 0 },
-  primary: { minHeight: 48, width: '100%', maxWidth: 420, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginVertical: 12 }, action: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center' },
-  error: { color: '#B42318', fontSize: 13, lineHeight: 20 }, settings: { padding: 20, paddingBottom: 40, gap: 8 }, label: { fontSize: 14, color: '#555555', fontWeight: '600', marginTop: 12 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, recovery: { padding: 16, backgroundColor: '#FFF9DF', borderRadius: 12, gap: 10 }, code: { fontSize: 16, lineHeight: 24, letterSpacing: 0, fontWeight: '600', fontVariant: ['tabular-nums'], color: '#555555' },
+  screen: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.cardBackground, paddingHorizontal: Layout.page },
+  lockIcon: { width: 64, height: 64, borderRadius: Layout.cardRadius, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  title: { ...Typography.title, color: Colors.textDark, marginBottom: 12 },
+  hint: { ...Typography.caption, color: Colors.textSecondary }, text: { ...Typography.bodyStrong, color: Colors.textDark },
+  pinInput: { width: '100%', maxWidth: 340, marginVertical: 24 }, recoveryInput: { textAlign: 'left', letterSpacing: 0 },
+  primary: { minHeight: Layout.touch, width: '100%', maxWidth: 420, borderRadius: Layout.controlRadius, alignItems: 'center', justifyContent: 'center', marginVertical: 12 },
+  action: { minHeight: Layout.touch, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center' },
+  error: { ...Typography.caption, color: '#B42318' }, dangerText: { color: '#B42318' }, settings: { padding: Layout.page, paddingBottom: 32, gap: 8 },
+  label: { ...Typography.bodyStrong, color: Colors.textRegular, marginTop: 12 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  recovery: { padding: Layout.page, backgroundColor: Colors.background, borderRadius: Layout.cardRadius, gap: 12 },
+  code: { ...Typography.section, letterSpacing: 0, fontVariant: ['tabular-nums'], color: Colors.textRegular },
 });

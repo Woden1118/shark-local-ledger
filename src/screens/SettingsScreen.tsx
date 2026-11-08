@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { Alert } from '../components/common/AppDialog';
 import { exportTextFile } from '../utils/exportTextFile';
-import { Colors } from '../constants/theme';
+import { Colors, Typography, Layout, IconSizes } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
 import * as db from '../database/db';
 import { BudgetModal } from '../components/home/BudgetModal';
@@ -29,12 +30,16 @@ export const SettingsScreen: React.FC = () => {
   const [jsonVisible, setJsonVisible] = useState(false);
   const [csvVisible, setCsvVisible] = useState(false);
   const [categoriesVisible, setCategoriesVisible] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const handleExportCSV = async () => {
     try {
       triggerHaptic('impact');
       const csvData = db.exportToCSV();
-      const filename = `shark_bookkeeping_${Date.now()}.csv`;
+      const filename = `woden_bookkeeping_${Date.now()}.csv`;
       await exportTextFile(csvData, filename, {
         mimeType: 'text/csv', title: '导出账单 (CSV表格)', uti: 'public.comma-separated-values-text',
       });
@@ -47,7 +52,7 @@ export const SettingsScreen: React.FC = () => {
     try {
       triggerHaptic('impact');
       const jsonData = db.exportToJSON();
-      const filename = `shark_bookkeeping_backup_${Date.now()}.json`;
+      const filename = `woden_bookkeeping_backup_${Date.now()}.json`;
       await exportTextFile(jsonData, filename, {
         mimeType: 'application/json', title: '备份记账数据 (JSON备份)', uti: 'public.json',
       });
@@ -79,215 +84,57 @@ export const SettingsScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={[styles.header, { backgroundColor: preferences.accent }]}>
-        <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
-          <Text style={styles.headerTitle}>我的 / 设置</Text>
+        <SafeAreaView edges={['top', 'left', 'right']}>
+          <Text style={styles.headerTitle}>我的</Text>
         </SafeAreaView>
       </View>
-
       <SafeAreaView edges={['left', 'right']} style={styles.scrollView}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Profile / Badge Card */}
-        <View style={styles.profileCard}>
-          <View style={styles.avatarCircle}>
-            <Ionicons name="fish-outline" size={32} color={Colors.textDark} />
+        <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.section}>
+            <SettingsRow title="收支统计" icon="pie-chart-outline" onPress={() => router.push('/charts')} />
+            <SettingsRow title="账本管理" icon="book-outline" onPress={() => setToolSection('books')} />
+            <SettingsRow title="分类设置" icon="grid-outline" onPress={() => setCategoriesVisible(true)} />
           </View>
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>鲨鱼本地记账</Text>
-            <View style={styles.badgeRow}>
-              <View style={styles.badge}>
-                <Ionicons name="shield-checkmark" size={12} color="#008000" />
-                <Text style={styles.badgeText}>账单保存在本机</Text>
-              </View>
-              <View style={[styles.badge, styles.badgeYellow]}>
-                <Text style={styles.badgeYellowText}>为 iPhone 优化</Text>
-              </View>
-            </View>
-          </View>
-        </View>
-
-        <PwaSettingsPanel />
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>完整记账工具</Text>
-          {([['books', 'book-outline', '账本管理', '日常、家庭、旅行收支分开记录'], ['budgets', 'pie-chart-outline', '分类预算', '每个分类单独设置额度与超支提示'], ['recurring', 'repeat-outline', '定时记账', '房租、订阅、工资到期自动补记'], ['preferences', 'options-outline', '记账偏好', '隐藏金额、主题、月起始日和每日提醒'], ['privacy', 'lock-closed-outline', '隐私锁', '六位解锁码与恢复码保护本机界面']] as const).map(([section, icon, title, subtitle]) => <TouchableOpacity key={section} style={styles.menuRow} accessibilityRole="button" accessibilityLabel={title} onPress={() => setToolSection(section)}>
-            <View style={styles.menuLeft}><View style={[styles.menuIconBg, { backgroundColor: '#FFF7D8' }]}><Ionicons name={icon} size={19} color="#8C7010" /></View><View style={{ flex: 1 }}><Text style={styles.menuLabel}>{title}</Text><Text style={styles.menuSubLabel}>{subtitle}</Text></View></View><Ionicons name="chevron-forward" size={16} color="#AAAAAA" />
-          </TouchableOpacity>)}
-        </View>
-        {/* Section: 基础配置 */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>预算与设置</Text>
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            activeOpacity={0.7}
-            onPress={() => setIsBudgetModalVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`每月预算额度，目前 ${money(budget)} 元`}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}>
-                <Ionicons name="wallet-outline" size={18} color="#D4A017" />
-              </View>
-              <Text style={styles.menuLabel}>每月预算额度</Text>
-            </View>
-            <View style={styles.menuRight}>
-              <Text style={styles.menuValue}>{budget > 0 ? `¥${money(budget)}` : '未设置'}</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.textPlaceholder} />
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.menuRow, { borderBottomWidth: 0 }]}
-            activeOpacity={0.7}
-            onPress={() => setCategoriesVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="分类设置"
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconBg, { backgroundColor: '#ECEFF1' }]}>
-                <Ionicons name="settings-outline" size={18} color={Colors.textSecondary} />
-              </View>
-              <View>
-                <Text style={styles.menuLabel}>分类设置</Text>
-                <Text style={styles.menuSubLabel}>新增、修改和删除支出 / 收入分类</Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textPlaceholder} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>常用模板</Text>
-          {templates.length === 0 ? (
-            <Text style={styles.emptySectionText}>记账时勾选“存为常用”，下次在记账面板选择“常用”即可带入。</Text>
-          ) : (
-            templates.map((template, index) => (
-              <View key={template.id} style={[styles.templateRow, index === templates.length - 1 && styles.lastRow]}>
-                <View style={styles.menuLeft}>
-                  <View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}>
-                    <Ionicons name={(template.categoryIcon || 'pricetag-outline') as any} size={18} color="#D4A017" />
+          <View style={styles.section}>
+            <SettingsRow title="数据备份与导入" icon="folder-outline" expanded={dataOpen} onPress={() => setDataOpen(value => !value)} />
+            {dataOpen ? <View style={styles.expanded}>
+              <Text style={styles.helper}>账单保存在本机，备份可用于换机或恢复。</Text>
+              <SettingsRow title="备份完整数据" label="备份完整数据 JSON" icon="download-outline" onPress={handleExportJSON} />
+              <SettingsRow title="恢复 JSON 备份" label="导入 JSON 备份" icon="cloud-upload-outline" onPress={() => setJsonVisible(true)} />
+              <SettingsRow title="导入 CSV 账单" icon="document-attach-outline" onPress={() => setCsvVisible(true)} />
+              <SettingsRow title="导出 CSV 表格" label="导出为 CSV 账单表格" icon="document-text-outline" onPress={handleExportCSV} />
+            </View> : null}
+            {Platform.OS === 'web' ? <>
+              <SettingsRow title="安装与更新" icon="phone-portrait-outline" expanded={installOpen} onPress={() => setInstallOpen(value => !value)} />
+              {installOpen ? <View style={styles.installPanel}><PwaSettingsPanel /></View> : null}
+            </> : null}
+            <SettingsRow title="更多设置" icon="ellipsis-horizontal" expanded={moreOpen} onPress={() => setMoreOpen(value => !value)} />
+            {moreOpen ? <View style={styles.expanded}>
+              <SettingsRow title="月度账本" icon="calendar-outline" onPress={() => router.push('/books')} />
+              <SettingsRow title="每月预算额度" label={`每月预算额度，目前 ${money(budget)} 元`} icon="wallet-outline" value={budget > 0 ? `¥${money(budget)}` : '未设置'} onPress={() => setIsBudgetModalVisible(true)} />
+              {([['budgets', 'pie-chart-outline', '分类预算'], ['recurring', 'repeat-outline', '定时记账'], ['preferences', 'options-outline', '记账偏好'], ['privacy', 'lock-closed-outline', '隐私锁']] as const).map(([section, icon, title]) =>
+                <SettingsRow key={section} title={title} icon={icon} onPress={() => setToolSection(section)} />)}
+              <SettingsRow title="常用模板" icon="bookmark-outline" expanded={templatesOpen} onPress={() => setTemplatesOpen(value => !value)} />
+              {templatesOpen ? <View style={styles.templates}>
+                {templates.length ? templates.map(template => <View key={template.id} style={styles.templateRow}>
+                  <View style={styles.templateText}>
+                    <Text style={styles.templateName}>{template.name}</Text>
+                    <Text style={styles.helper}>{template.categoryName} · ¥{money(template.amount)}</Text>
                   </View>
-                  <View>
-                    <Text style={styles.menuLabel}>{template.name}</Text>
-                    <Text style={styles.menuSubLabel}>{template.categoryName} · ¥{template.amount.toFixed(2)}</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  onPress={() => Alert.alert('删除常用模板', `确定删除“${template.name}”吗？`, [
-                    { text: '取消', style: 'cancel' },
-                    { text: '删除', style: 'destructive', onPress: () => deleteTemplate(template.id) },
-                  ])}
-                  accessibilityRole="button"
-                  accessibilityLabel={`删除常用模板 ${template.name}`}
-                >
-                  <Ionicons name="trash-outline" size={18} color={Colors.textMuted} />
-                </TouchableOpacity>
-              </View>
-            ))
-          )}
-        </View>
-
-        {/* Section: 数据管理 (核心本地能力) */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>数据管理与备份 (纯本地)</Text>
-          <TouchableOpacity style={styles.menuRow} onPress={() => setCsvVisible(true)} accessibilityRole="button" accessibilityLabel="导入 CSV 账单">
-            <View style={styles.menuLeft}><View style={[styles.menuIconBg, { backgroundColor: '#FFF9DB' }]}><Ionicons name="document-attach-outline" size={18} color="#987916" /></View><View style={{ flex: 1 }}><Text style={styles.menuLabel}>导入 CSV 账单</Text><Text style={styles.menuSubLabel}>微信、支付宝或通用 CSV，预览后导入</Text></View></View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            activeOpacity={0.7}
-            onPress={handleExportCSV}
-            accessibilityRole="button"
-            accessibilityLabel="导出为 CSV 账单表格"
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconBg, { backgroundColor: '#E8F5E9' }]}>
-                <Ionicons name="document-text-outline" size={18} color={Colors.incomeGreen} />
-              </View>
-              <View>
-                <Text style={styles.menuLabel}>导出为 CSV 账单表格</Text>
-                <Text style={styles.menuSubLabel}>支持 Excel、Numbers 随时查看分析</Text>
-              </View>
-            </View>
-            <Ionicons name="share-outline" size={18} color={Colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            activeOpacity={0.7}
-            onPress={() => setJsonVisible(true)}
-            accessibilityRole="button"
-            accessibilityLabel="导入 JSON 备份"
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFF3E0' }]}>
-                <Ionicons name="cloud-upload-outline" size={18} color="#EF6C00" />
-              </View>
-              <View>
-                <Text style={styles.menuLabel}>导入 JSON 备份</Text>
-                <Text style={styles.menuSubLabel}>选择本机文件或粘贴内容，预览后合并</Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            activeOpacity={0.7}
-            onPress={handleExportJSON}
-            accessibilityRole="button"
-            accessibilityLabel="备份完整数据 JSON"
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconBg, { backgroundColor: '#E1F5FE' }]}>
-                <Ionicons name="cloud-download-outline" size={18} color={Colors.blueAccent} />
-              </View>
-              <View>
-                <Text style={styles.menuLabel}>备份完整数据 (JSON)</Text>
-                <Text style={styles.menuSubLabel}>用于换机或安全归档</Text>
-              </View>
-            </View>
-            <Ionicons name="share-outline" size={18} color={Colors.textSecondary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuRow, { borderBottomWidth: 0 }]}
-            activeOpacity={0.7}
-            onPress={handleClearAll}
-            accessibilityRole="button"
-            accessibilityLabel="清空本地账单数据"
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFEBEE' }]}>
-                <Ionicons name="trash-outline" size={18} color={Colors.dangerRed} />
-              </View>
-              <Text style={[styles.menuLabel, { color: Colors.dangerRed }]}>
-                清空本地账单数据
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textPlaceholder} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Section: 隐私与关于 */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>关于本应用</Text>
-          <View style={styles.aboutContent}>
-            <Text style={styles.aboutText}>
-              • {Platform.OS === 'web' ? '数据保存在当前浏览器，请定期导出备份。' : '采用 SQLite 数据库存储在 iPhone 独立沙盒内。'}{'\n'}
-              • 零后台服务器通信、零网络收集、零广告弹窗。{'\n'}
-              • 自由离线记账，您的消费明细属于您自己。
-            </Text>
+                  <TouchableOpacity style={styles.deleteTemplate} accessibilityRole="button" accessibilityLabel={`删除常用模板 ${template.name}`}
+                    onPress={() => Alert.alert('删除常用模板', `确定删除“${template.name}”吗？`, [
+                      { text: '取消', style: 'cancel' },
+                      { text: '删除', style: 'destructive', onPress: () => deleteTemplate(template.id) },
+                    ])}>
+                    <Ionicons name="trash-outline" size={IconSizes.control} color={Colors.textMuted} />
+                  </TouchableOpacity>
+                </View>) : <Text style={styles.helper}>暂无模板，可在账单详情中“存为常用”。</Text>}
+              </View> : null}
+              <SettingsRow title="清空本地账单数据" icon="trash-outline" danger onPress={handleClearAll} />
+            </View> : null}
           </View>
-        </View>
-      </ScrollView>
+        </ScrollView>
       </SafeAreaView>
 
       {/* Budget Modal */}
@@ -295,7 +142,7 @@ export const SettingsScreen: React.FC = () => {
       {jsonVisible ? <JsonImportModal onClose={() => setJsonVisible(false)} /> : null}
       {csvVisible ? <CsvImportModal onClose={() => setCsvVisible(false)} /> : null}
       <Modal visible={categoriesVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setCategoriesVisible(false)}>
-        {categoriesVisible ? <SafeAreaView style={styles.categorySettings}>
+        {categoriesVisible ? <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.categorySettings}>
           <CategorySettings onClose={() => setCategoriesVisible(false)} />
         </SafeAreaView> : null}
       </Modal>
@@ -307,173 +154,37 @@ export const SettingsScreen: React.FC = () => {
   );
 };
 
+function SettingsRow({ title, label, icon, onPress, expanded, value, danger = false }: {
+  title: string; label?: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void;
+  expanded?: boolean; value?: string; danger?: boolean;
+}) {
+  return <TouchableOpacity style={styles.menuRow} activeOpacity={0.65} onPress={onPress} accessibilityRole="button"
+    accessibilityLabel={label || title} aria-expanded={expanded} accessibilityState={expanded === undefined ? undefined : { expanded }}>
+    <Ionicons name={icon} size={IconSizes.control} color={danger ? Colors.dangerRed : Colors.textRegular} />
+    <Text style={[styles.menuLabel, danger && styles.danger]}>{title}</Text>
+    {value ? <Text style={styles.menuValue}>{value}</Text> : null}
+    <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={IconSizes.small} color={Colors.textMuted} />
+  </TouchableOpacity>;
+}
+
 const styles = StyleSheet.create({
-  categorySettings: { flex: 1, backgroundColor: '#FFFFFF', width: '100%', maxWidth: 720, alignSelf: 'center' },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    backgroundColor: Colors.primaryYellow,
-    borderBottomLeftRadius: 18,
-    borderBottomRightRadius: 18,
-  },
-  safeArea: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.textDark,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingVertical: 14,
-    paddingBottom: 112,
-  },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginHorizontal: 16,
-    padding: 16,
-    marginBottom: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  avatarCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: Colors.primaryYellow,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  profileInfo: {
-    flex: 1,
-  },
-  profileName: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: Colors.textDark,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginTop: 6,
-    flexWrap: 'wrap',
-  },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E8F5E9',
-    borderRadius: 10,
-    paddingVertical: 3,
-    paddingHorizontal: 6,
-    gap: 3,
-  },
-  badgeText: {
-    fontSize: 10,
-    color: '#008000',
-    fontWeight: '600',
-  },
-  badgeYellow: {
-    backgroundColor: '#FFF9DB',
-  },
-  badgeYellowText: {
-    fontSize: 10,
-    color: '#D4A017',
-    fontWeight: '600',
-  },
-  sectionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginHorizontal: 16,
-    marginBottom: 14,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textRegular,
-    marginBottom: 12,
-  },
-  emptySectionText: {
-    fontSize: 13,
-    color: Colors.textMuted,
-    lineHeight: 20,
-  },
-  templateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
-  },
-  lastRow: {
-    borderBottomWidth: 0,
-  },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
-  },
-  menuLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  menuIconBg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuLabel: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: Colors.textDark,
-  },
-  menuSubLabel: {
-    fontSize: 11,
-    color: Colors.textMuted,
-    marginTop: 2,
-  },
-  menuRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  menuValue: {
-    fontSize: 14,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  aboutContent: {
-    paddingVertical: 4,
-  },
-  aboutText: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    lineHeight: 22,
-  },
+  categorySettings: { flex: 1, backgroundColor: Colors.cardBackground, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  container: { flex: 1, backgroundColor: Colors.cardBackground },
+  header: { backgroundColor: Colors.primaryYellow },
+  headerTitle: { ...Typography.title, minHeight: 56, paddingVertical: 14, textAlign: 'center', color: Colors.textDark },
+  scrollView: { flex: 1 },
+  scrollContent: { paddingTop: 18, paddingBottom: 28 },
+  section: { marginHorizontal: Layout.page, marginBottom: 22 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderLight },
+  menuLabel: { flex: 1, minWidth: 0, ...Typography.body, color: Colors.textDark },
+  menuValue: { ...Typography.caption, color: Colors.textSecondary, maxWidth: '40%' },
+  danger: { color: Colors.dangerRed },
+  expanded: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 8, backgroundColor: Colors.cardHover },
+  helper: { ...Typography.caption, color: Colors.textSecondary, paddingVertical: 6 },
+  installPanel: { paddingTop: 14, backgroundColor: Colors.cardHover },
+  templates: { paddingLeft: 14 },
+  templateRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderLight },
+  templateText: { flex: 1, minWidth: 0 },
+  templateName: { ...Typography.body, color: Colors.textDark },
+  deleteTemplate: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

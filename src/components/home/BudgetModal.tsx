@@ -9,7 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { FormInput } from '../common/FormInput';
 
@@ -70,7 +70,7 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
                     onSubmitEditing={handleSave}
                   />
 
-                {error ? <Text style={{ color: '#B42318', fontSize: 12, marginBottom: 8 }} accessibilityRole="alert">{error}</Text> : null}
+                {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
                 <View style={styles.btnRow}>
                   <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
                     <Text style={styles.cancelText}>取消</Text>
@@ -89,71 +89,17 @@ export const BudgetModal: React.FC<BudgetModalProps> = ({ visible, onClose }) =>
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  keyboardView: {
-    width: '100%',
-    alignItems: 'center',
-  },
-  card: {
-    width: '100%',
-    maxWidth: 420,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textDark,
-    textAlign: 'center',
-  },
-  subInfo: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  inputContainer: {
-    marginTop: 20,
-  },
-  input: {
-    fontSize: 24,
-    lineHeight: 32,
-    fontWeight: '700',
-  },
-  btnRow: {
-    flexDirection: 'row',
-    marginTop: 24,
-    gap: 12,
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#F2F3F5',
-    alignItems: 'center',
-  },
-  cancelText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  saveBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: Colors.primaryYellow,
-    alignItems: 'center',
-  },
-  saveText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.textDark,
-  },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', padding: Layout.page },
+  keyboardView: { width: '100%', alignItems: 'center' },
+  card: { width: '100%', maxWidth: 420, backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, padding: Layout.page },
+  title: { ...Typography.title, color: Colors.textDark, textAlign: 'center' },
+  subInfo: { ...Typography.caption, color: Colors.textSecondary, textAlign: 'center', marginTop: 8 },
+  inputContainer: { marginTop: 20 },
+  input: { ...Typography.stat },
+  btnRow: { flexDirection: 'row', marginTop: 24, gap: 12 },
+  cancelBtn: { flex: 1, minHeight: Layout.touch, borderRadius: Layout.controlRadius, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  cancelText: { ...Typography.bodyStrong, color: Colors.textRegular },
+  saveBtn: { flex: 1, minHeight: Layout.touch, borderRadius: Layout.controlRadius, backgroundColor: Colors.primaryYellow, alignItems: 'center', justifyContent: 'center' },
+  saveText: { ...Typography.bodyStrong, color: Colors.textDark },
+  error: { ...Typography.caption, color: '#B42318', marginBottom: 8 },
 });

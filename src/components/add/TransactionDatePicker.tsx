@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
-import { Colors } from '../../constants/theme';
+import { Typography, Colors, Layout } from '../../constants/theme';
 import { CalendarDate, calendarDateString, clampCalendarDate, daysInMonth, localDateString } from '../../utils/calendar';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { DateWheel } from './DateWheel';
@@ -73,24 +73,24 @@ export function TransactionDatePicker({ value, onSelect, onClose }: Props) {
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(27, 29, 33, 0.32)' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  sheet: { width: '100%', maxWidth: 480, backgroundColor: '#FFFFFF', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, overflow: 'hidden', elevation: 12 },
+  sheet: { width: '100%', maxWidth: 480, backgroundColor: '#FFFFFF', borderTopLeftRadius: Layout.cardRadius, borderTopRightRadius: Layout.cardRadius, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, overflow: 'hidden' },
   shortSheet: { paddingTop: 6, paddingBottom: 10, paddingHorizontal: 16 },
-  handle: { alignSelf: 'center', width: 32, height: 4, borderRadius: 2, backgroundColor: '#E1E3E6', marginBottom: 8 },
+  handle: { alignSelf: 'center', width: 32, height: 4, borderRadius: 2, backgroundColor: Colors.borderRegular, marginBottom: 8 },
   header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 18, fontWeight: '600', color: Colors.textDark },
+  title: { ...Typography.title, color: Colors.textDark },
   cancel: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  cancelText: { fontSize: 14, color: '#81868C' },
+  cancelText: { fontSize: 14, color: Colors.textSecondary },
   summary: { alignItems: 'center', marginTop: 2, marginBottom: 16 },
-  preview: { fontSize: 24, lineHeight: 34, fontWeight: '600', color: Colors.textDark, fontVariant: ['tabular-nums'] },
-  hint: { color: '#969BA2', fontSize: 12, lineHeight: 20 },
+  preview: { ...Typography.stat, color: Colors.textDark, fontVariant: ['tabular-nums'] },
+  hint: { color: Colors.textSecondary, fontSize: 12, lineHeight: 20 },
   quickRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 12 }, shortQuickRow: { marginBottom: 6 },
-  quick: { minHeight: 36, minWidth: 76, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#F5F6F8', paddingHorizontal: 18 },
-  quickSelected: { backgroundColor: '#FFF3BA' },
-  quickText: { fontSize: 13, color: '#858A91' }, quickTextSelected: { color: '#8D6A00', fontWeight: '600' },
-  labels: { height: 22, flexDirection: 'row' }, label: { flex: 1, textAlign: 'center', color: '#A3A7AD', fontSize: 11 },
+  quick: { minHeight: 36, minWidth: 76, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: Colors.background, paddingHorizontal: 18 },
+  quickSelected: { backgroundColor: Colors.primaryYellowLight },
+  quickText: { ...Typography.label, color: Colors.textSecondary }, quickTextSelected: { color: '#8D6A00', fontWeight: '500' },
+  labels: { height: 22, flexDirection: 'row' }, label: { flex: 1, textAlign: 'center', color: Colors.textSecondary, ...Typography.caption },
   wheels: { flexDirection: 'row', position: 'relative', overflow: 'hidden' },
-  selection: { position: 'absolute', left: 0, right: 0, backgroundColor: '#FFF7D8', borderRadius: 12 },
-  confirm: { minHeight: 48, marginTop: 16, backgroundColor: Colors.primaryYellow, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  selection: { position: 'absolute', left: 0, right: 0, backgroundColor: Colors.primaryYellowLight, borderRadius: 12 },
+  confirm: { minHeight: 48, marginTop: 16, backgroundColor: Colors.primaryYellow, borderRadius: Layout.controlRadius, alignItems: 'center', justifyContent: 'center' },
   shortConfirm: { marginTop: 8, minHeight: 44 },
-  confirmText: { fontSize: 16, fontWeight: '600', color: Colors.textDark },
+  confirmText: { fontSize: 16, fontWeight: '500', color: Colors.textDark },
 });

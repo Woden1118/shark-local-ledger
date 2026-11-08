@@ -12,10 +12,10 @@ export const Colors = {
 
   // Text Colors
   textDark: '#222222',
-  textRegular: '#444444',
-  textSecondary: '#888888',
-  textMuted: '#B8B8B8',
-  textPlaceholder: '#CCCCCC',
+  textRegular: '#535963',
+  textSecondary: '#747A82',
+  textMuted: '#9299A3',
+  textPlaceholder: '#A3A8AF',
 
   // Functional Colors
   incomeGreen: '#00B578',
@@ -24,8 +24,8 @@ export const Colors = {
   blueAccent: '#108EE9',
 
   // Dividers & Borders
-  borderLight: '#F0F0F0',
-  borderRegular: '#E5E5E5',
+  borderLight: '#F0F1F3',
+  borderRegular: '#E5E7EB',
 
   // Keypad
   keypadBg: '#F2F3F5',
@@ -62,3 +62,19 @@ export const Fonts = {
   medium: 'System',
   bold: 'System',
 };
+
+/** Shared type scale. Text fields stay 16px to avoid iOS focus zoom. */
+export const Typography = {
+  caption: { fontSize: 12, lineHeight: 18, fontWeight: '400' },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  body: { fontSize: 14, lineHeight: 22, fontWeight: '400' },
+  bodyStrong: { fontSize: 14, lineHeight: 22, fontWeight: '500' },
+  section: { fontSize: 16, lineHeight: 24, fontWeight: '500' },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '500' },
+  stat: { fontSize: 24, lineHeight: 32, fontWeight: '400', fontVariant: ['tabular-nums'] as ('tabular-nums')[] },
+  amount: { fontSize: 32, lineHeight: 44, fontWeight: '400', fontVariant: ['tabular-nums'] as ('tabular-nums')[] },
+  keypad: { fontSize: 24, lineHeight: 32, fontWeight: '400' },
+} as const;
+
+export const Layout = { page: 16, cardRadius: 12, controlRadius: 8, touch: 44 } as const;
+export const IconSizes = { small: 16, control: 20, navigation: 24, category: 28 } as const;

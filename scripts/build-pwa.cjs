@@ -56,7 +56,7 @@ for (const entry of fs.readdirSync(bundleDirectory).filter((name) => /^entry-[a-
 let html = fs.readFileSync(indexPath, 'utf8');
 html = html.replace(/\s*<!-- shark-pwa -->[\s\S]*?<!-- \/shark-pwa -->/g, '');
 html = html.replace(/<html[^>]*>/, '<html lang="zh-CN">');
-html = html.replace(/<title>[^<]*<\/title>/, '<title>鲨鱼记账</title>');
+html = html.replace(/<title>[^<]*<\/title>/, '<title>Woden 记账本</title>');
 html = html.replace(/<meta[^>]*name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">');
 html = html.replace(/\s*<\/head>/, `
 <!-- shark-pwa -->
@@ -66,7 +66,7 @@ html = html.replace(/\s*<\/head>/, `
 <meta name="theme-color" content="#FFDF3F">
 <meta name="color-scheme" content="light">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="鲨鱼记账">
+<meta name="apple-mobile-web-app-title" content="Woden 记账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style id="shark-viewport">
 html, body { margin: 0; width: 100%; height: 100vh; overflow: hidden; -webkit-text-size-adjust: 100%; color-scheme: light; }
@@ -76,7 +76,9 @@ body { background: #FFFFFF; }
 @supports (height: 100dvh) { #root { height: var(--app-viewport-height, 100dvh); } }
 /* A fixed root can be clipped to a stale, shorter iOS standalone viewport. */
 html[data-app-display="standalone"] #root { position: relative; }
-[data-testid="entry-remark-input"] { outline: none; resize: none; box-shadow: none; }
+[data-testid="entry-remark-input"] { outline: none; resize: none; box-shadow: none; -webkit-appearance: none; appearance: none; }
+[data-local-picker]:focus-within { outline: 2px solid #ECC427; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { [data-entry-backdrop] { transition: none !important; } }
 /* Native Web modals are portals outside #root and need the same bounds. */
 [role="dialog"][aria-modal="true"] { top: var(--app-viewport-top, 0px) !important; left: var(--app-viewport-left, 0px) !important; bottom: auto !important; right: auto !important; width: var(--app-viewport-width, 100%) !important; height: var(--app-viewport-height, 100%) !important; max-height: var(--app-viewport-height, 100%) !important; }
 @supports (height: 100dvh) { [role="dialog"][aria-modal="true"] { height: var(--app-viewport-height, 100dvh) !important; max-height: var(--app-viewport-height, 100dvh) !important; } }

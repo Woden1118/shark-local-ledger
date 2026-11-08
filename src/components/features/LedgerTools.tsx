@@ -1,3 +1,4 @@
+import { Colors, Typography, Layout, IconSizes } from '../../constants/theme';
 import React, { useState } from 'react';
 import { Modal, View, Text, TouchableOpacity, ScrollView, StyleSheet, Switch, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +13,7 @@ import { TransactionDatePicker } from '../add/TransactionDatePicker';
 import { PrivacySettings } from './Privacy';
 import { Alert } from '../common/AppDialog';
 import { FormInput } from '../common/FormInput';
+import { HeaderFrame } from '../common/HeaderFrame';
 export type ToolSection = 'books' | 'budgets' | 'recurring' | 'preferences' | 'privacy';
 const TITLES = { books: '账本管理', budgets: '分类预算', recurring: '定时记账', preferences: '记账偏好', privacy: '隐私锁' };
 const FREQUENCIES = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' };
@@ -19,7 +21,7 @@ const ActionButton = ({ label, onPress, active = false }: {
     label: string;
     onPress: () => void;
     active?: boolean;
-}) => { const { preferences } = useBookkeeping(); return <TouchableOpacity key={label} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.chip, active && { backgroundColor: preferences.accent }]}><Text style={styles.text}>{label}</Text></TouchableOpacity>; };
+}) => { const { preferences } = useBookkeeping(); return <TouchableOpacity key={label} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.chip, active && { backgroundColor: preferences.accent }]}><Text style={styles.buttonText}>{label}</Text></TouchableOpacity>; };
 const parseAmount = (text: string) => { if (!/^\d+(\.\d{1,2})?$/.test(text) || Number(text) > 99999999.99)
     throw new Error('请输入有效金额，最多两位小数'); return Number(text); };
 export function LedgerTools({ section, onClose }: {
@@ -28,8 +30,8 @@ export function LedgerTools({ section, onClose }: {
 }) {
     const { preferences } = useBookkeeping();
     return <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-    <SafeAreaView style={styles.screen}>
-      <View style={[styles.header, { backgroundColor: preferences.accent }]}><Text style={styles.title}>{TITLES[section]}</Text><TouchableOpacity style={styles.headerButton} onPress={onClose} accessibilityRole="button" accessibilityLabel="关闭记账工具"><Text style={styles.text}>完成</Text></TouchableOpacity></View>
+    <SafeAreaView edges={['left', 'right', 'bottom']} style={styles.screen}>
+      <HeaderFrame accent={preferences.accent}><View style={[styles.header, { backgroundColor: preferences.accent }]}><Text style={styles.title}>{TITLES[section]}</Text><TouchableOpacity style={styles.headerButton} onPress={onClose} accessibilityRole="button" accessibilityLabel="关闭记账工具"><Text style={styles.buttonText}>完成</Text></TouchableOpacity></View></HeaderFrame>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {section === 'books' ? <BookManager onClose={onClose}/> : section === 'budgets' ? <CategoryBudgets /> : section === 'recurring' ? <RecurringManager /> : section === 'privacy' ? <PrivacySettings /> : <Preferences />}
       </KeyboardAvoidingView>
@@ -65,9 +67,9 @@ function BookManager({ onClose }: {
             const balance = transactions.reduce((sum, row) => sum + Math.round(row.amount * 100) * (row.type === 'income' ? 1 : -1), 0) / 100;
             return <View key={book.id} style={styles.card}>
         <TouchableOpacity style={styles.row} onPress={() => { switchBook(book.id); onClose(); }} accessibilityRole="button" accessibilityLabel={`切换账本 ${book.name}`}>
-          <View style={[styles.bookIcon, { backgroundColor: book.color }]}><Ionicons name="book-outline" size={23} color="#333333"/></View>
+          <View style={[styles.bookIcon, { backgroundColor: book.color }]}><Ionicons name="book-outline" size={IconSizes.control} color={Colors.textDark}/></View>
           <View style={styles.fill}><Text style={styles.cardTitle}>{book.name}</Text><Text style={styles.hint}>{transactions.length} 笔 · 累计结余 ¥{money(balance)}</Text></View>
-          {activeBookId === book.id ? <Ionicons name="checkmark-circle" size={24} color="#9C7B00"/> : <Ionicons name="chevron-forward" size={20} color="#AAAAAA"/>}
+          {activeBookId === book.id ? <Ionicons name="checkmark-circle-outline" size={IconSizes.navigation} color={Colors.textRegular}/> : <Ionicons name="chevron-forward" size={IconSizes.control} color={Colors.textMuted}/>}
         </TouchableOpacity>
         <View style={styles.row}>{<ActionButton key={`改名 ${book.name}`} label={`改名 ${book.name}`} onPress={() => { setEditing(book.id); setName(book.name); }}/>}{book.id !== 'default' ? <ActionButton key={`删除账本 ${book.name}`} label={`删除账本 ${book.name}`} onPress={() => Alert.alert('删除空账本', '有账单的账本会保留，避免误删记录。', [{ text: '取消', style: 'cancel' }, { text: '删除', style: 'destructive', onPress: () => { try {
                         features.deleteBook(book.id);
@@ -124,7 +126,7 @@ function CategoryBudgets() {
     {notice ? <Text style={styles.hint} accessibilityLiveRegion="polite">{notice}</Text> : null}
     {!budgets.length ? <Text style={styles.empty}>还没有分类预算，选一个分类开始设置。</Text> : budgets.map(item => <View style={styles.card} key={item.categoryId}>
       <View style={styles.between}><Text style={styles.cardTitle}>{categories.find(category => category.id === item.categoryId)?.name || '已删除分类'}</Text><Text style={styles.hint}>预算 ¥{money(item.amount)}</Text></View>
-      <Text style={[styles.budgetValue, item.remaining < 0 && styles.error]}>{item.remaining < 0 ? '已超出' : '还可用'} ¥{money(Math.abs(item.remaining))}</Text>
+      <Text style={[styles.budgetValue, item.remaining < 0 && styles.dangerText]}>{item.remaining < 0 ? '已超出' : '还可用'} ¥{money(Math.abs(item.remaining))}</Text>
       <View style={styles.track}><View style={[styles.progress, { width: `${Math.min(100, item.spent / item.amount * 100)}%`, backgroundColor: item.remaining < 0 ? '#E45555' : preferences.accent }]}/></View>
       <Text style={styles.hint}>已用 ¥{money(item.spent)} · {Math.round(item.spent / item.amount * 100)}%</Text>
       <View style={styles.row}>{<ActionButton key={'修改预算 ' + (categories.find(category => category.id === item.categoryId)?.name || '')} label={'修改预算 ' + (categories.find(category => category.id === item.categoryId)?.name || '')} onPress={() => { setCategoryId(item.categoryId); setAmount(String(item.amount)); }}/>}{<ActionButton key={'取消预算 ' + (categories.find(category => category.id === item.categoryId)?.name || '已删除分类')} label={'取消预算 ' + (categories.find(category => category.id === item.categoryId)?.name || '已删除分类')} onPress={() => { features.setCategoryBudget(item.categoryId, yearMonth, 0); refreshData(); }}/>}</View>
@@ -260,7 +262,7 @@ function Preferences() {
     } };
     return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.card}><View style={styles.between}><View style={styles.fill}><Text style={styles.cardTitle}>隐藏金额</Text><Text style={styles.hint}>首页、明细和图表的金额用圆点显示</Text></View><Switch value={preferences.hideAmounts} onValueChange={hideAmounts => updatePreferences({ hideAmounts })} accessibilityLabel="隐藏账本金额"/></View></View>
-    <Text style={styles.label}>主题主色</Text><View style={styles.row}>{ACCENTS.map((accent, index) => <TouchableOpacity key={accent} style={[styles.color, { backgroundColor: accent }]} onPress={() => updatePreferences({ accent })} accessibilityRole="button" accessibilityLabel={`主题 ${['经典黄', '薄荷绿', '樱花粉', '晴空蓝'][index]}`}><Ionicons name={accent === preferences.accent ? 'checkmark' : 'ellipse-outline'} size={22} color="#555555"/></TouchableOpacity>)}</View>
+    <Text style={styles.label}>主题主色</Text><View style={styles.row}>{ACCENTS.map((accent, index) => <TouchableOpacity key={accent} style={[styles.color, { backgroundColor: accent }]} onPress={() => updatePreferences({ accent })} accessibilityRole="button" accessibilityLabel={`主题 ${['经典黄', '薄荷绿', '樱花粉', '晴空蓝'][index]}`}><Ionicons name={accent === preferences.accent ? 'checkmark' : 'ellipse-outline'} size={IconSizes.control} color={Colors.textRegular}/></TouchableOpacity>)}</View>
     <Text style={styles.label}>分类顺序</Text><View style={styles.row}>{<ActionButton key={'最近使用优先'} label={'最近使用优先'} onPress={() => updatePreferences({ categorySort: 'recent' })} active={preferences.categorySort === 'recent'}/>}{<ActionButton key={'使用自定义排序'} label={'使用自定义排序'} onPress={() => updatePreferences({ categorySort: 'manual' })} active={preferences.categorySort === 'manual'}/>}</View>
     <Text style={styles.label}>每月起始日（1–28）</Text><FormInput accent={preferences.accent} suffix="日" style={{ textAlign: 'right', fontVariant: ['tabular-nums'] }} value={startDay} onChangeText={setStartDay} keyboardType="number-pad" maxLength={2} accessibilityLabel="每月记账起始日"/>
     <Text style={styles.hint}>例如设置 25 日后，11 月账期为 11 月 25 日至 12 月 24 日。预算、明细和月度统计同步使用该周期；日历按自然月显示。</Text>
@@ -272,16 +274,22 @@ function Preferences() {
   </ScrollView>;
 }
 const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: '#FFFFFF', width: '100%', maxWidth: 720, alignSelf: 'center' }, fill: { flex: 1, minHeight: 0, minWidth: 0 },
-    header: { minHeight: 58, backgroundColor: '#FFDF3F', paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, headerButton: { minHeight: 44, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
-    title: { fontSize: 18, fontWeight: '600', color: '#222222' }, content: { padding: 18, paddingBottom: 36, gap: 10 },
+    screen: { flex: 1, backgroundColor: Colors.cardBackground, width: '100%', maxWidth: 720, alignSelf: 'center' }, fill: { flex: 1, minHeight: 0, minWidth: 0 },
+    header: { minHeight: 56, backgroundColor: Colors.primaryYellow, paddingHorizontal: Layout.page, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    headerButton: { minHeight: Layout.touch, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
+    title: { ...Typography.title, color: Colors.textDark }, content: { padding: Layout.page, paddingBottom: 32, gap: 12 },
     row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }, between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-    text: { fontSize: 14, color: '#333333' }, hint: { fontSize: 12, lineHeight: 20, color: '#888888' }, label: { fontSize: 14, color: '#555555', fontWeight: '600', marginTop: 12 },
-    chip: { minHeight: 44, maxWidth: '100%', paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F3F4F6', borderRadius: 10 }, active: { backgroundColor: '#FFF1AF' },
-    shrink: { flexShrink: 1, minWidth: 0 }, upcomingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }, upcomingAmount: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'], textAlign: 'right' },
-    card: { backgroundColor: '#FAFAF8', padding: 16, borderRadius: 14, gap: 10 }, cardTitle: { fontSize: 16, fontWeight: '600', color: '#333333' },
-    bookIcon: { width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, error: { fontSize: 13, color: '#B42318', lineHeight: 20 },
-    empty: { fontSize: 14, lineHeight: 24, color: '#999999', textAlign: 'center', paddingVertical: 30 },
-    budgetValue: { fontSize: 19, fontWeight: '600', color: '#333333' }, track: { height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: '#EAEAE6' }, progress: { height: 5 },
-    color: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+    text: { ...Typography.body, color: Colors.textDark }, buttonText: { ...Typography.bodyStrong, color: Colors.textDark }, hint: { ...Typography.caption, color: Colors.textSecondary }, label: { ...Typography.bodyStrong, color: Colors.textRegular, marginTop: 12 },
+    chip: { minHeight: Layout.touch, maxWidth: '100%', paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.background, borderRadius: Layout.controlRadius },
+    active: { backgroundColor: Colors.primaryYellowLight }, shrink: { flexShrink: 1, minWidth: 0 },
+    upcomingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+    upcomingAmount: { ...Typography.bodyStrong, color: Colors.textDark, fontVariant: ['tabular-nums'], textAlign: 'right' },
+    card: { backgroundColor: Colors.background, padding: Layout.page, borderRadius: Layout.cardRadius, gap: 12 },
+    cardTitle: { ...Typography.section, color: Colors.textDark },
+    bookIcon: { width: Layout.touch, height: Layout.touch, borderRadius: Layout.controlRadius, alignItems: 'center', justifyContent: 'center' },
+    error: { ...Typography.caption, color: '#B42318' }, dangerText: { color: '#B42318' },
+    empty: { ...Typography.body, color: Colors.textSecondary, textAlign: 'center', paddingVertical: 32 },
+    budgetValue: { ...Typography.section, color: Colors.textDark, fontVariant: ['tabular-nums'] },
+    track: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: Colors.borderRegular }, progress: { height: 6 },
+    color: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });

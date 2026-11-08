@@ -2,7 +2,7 @@ import { useBookkeeping } from '../../context/BookkeepingContext';
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { DayGroup } from '../../types';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout } from '../../constants/theme';
 import { TransactionItem } from './TransactionItem';
 
 interface TransactionDayGroupProps {
@@ -49,16 +49,16 @@ export const TransactionDayGroup: React.FC<TransactionDayGroupProps> = ({ group,
 const styles = StyleSheet.create({
   groupContainer: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#EAEAEA',
+    borderBottomColor: Colors.borderLight,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: Layout.page,
     paddingTop: 14,
     paddingBottom: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.cardBackground,
   },
   dateCol: {
     flexDirection: 'row',
@@ -66,12 +66,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dateText: {
-    fontSize: 13,
+    ...Typography.caption,
     color: Colors.textSecondary,
     fontWeight: '400',
   },
   dayOfWeekText: {
-    fontSize: 13,
+    ...Typography.caption,
     color: Colors.textMuted,
   },
   totalCol: {
@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   totalText: {
-    fontSize: 13,
+    ...Typography.caption,
     color: Colors.textSecondary,
     fontWeight: '400',
   },
@@ -91,6 +91,6 @@ const styles = StyleSheet.create({
     color: Colors.incomeGreen,
   },
   itemsWrapper: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.cardBackground,
   },
 });

@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Circle, Text as SvgText, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { TrendPoint } from '../../types';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout } from '../../constants/theme';
 import { chartLabelIndices } from '../../utils/ledger';
 
 interface TrendLineChartProps {
@@ -87,7 +87,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
             y1={paddingTop}
             x2={chartWidth - paddingHorizontal}
             y2={paddingTop}
-            stroke="#EFEFEF"
+            stroke={Colors.borderLight}
             strokeWidth="1"
             strokeDasharray="4, 4"
           />
@@ -96,7 +96,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
             y1={paddingTop + innerHeight}
             x2={chartWidth - paddingHorizontal}
             y2={paddingTop + innerHeight}
-            stroke="#E5E5E5"
+            stroke={Colors.borderRegular}
             strokeWidth="1"
           />
 
@@ -108,7 +108,7 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
             <Path
               d={pathD}
               fill="none"
-              stroke="#555555"
+              stroke={Colors.textRegular}
               strokeWidth="1.5"
             />
           ) : null}
@@ -123,16 +123,16 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
                   cx={pt.x}
                   cy={pt.y}
                   r={hasValue ? 4 : 3}
-                  fill={hasValue ? Colors.primaryYellow : '#FFFFFF'}
-                  stroke={hasValue ? Colors.primaryYellowDark : '#CCCCCC'}
+                  fill={hasValue ? Colors.primaryYellow : Colors.cardBackground}
+                  stroke={hasValue ? Colors.primaryYellowDark : Colors.textPlaceholder}
                   strokeWidth={hasValue ? 1.5 : 1}
                 /> : null}
 
                 {/* Date Label on X Axis */}
-                {labelIndices.has(i) ? <SvgText
+                {labelIndices.has(i) ? <SvgText fontFamily="sans-serif"
                   x={pt.x}
                   y={chartHeight - 8}
-                  fontSize="10"
+                  fontSize={Typography.caption.fontSize}
                   fill={Colors.textSecondary}
                   textAnchor="middle"
                 >
@@ -149,37 +149,32 @@ export const TrendLineChart: React.FC<TrendLineChartProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginHorizontal: 16,
+    backgroundColor: Colors.cardBackground,
+    borderRadius: Layout.cardRadius,
+    marginHorizontal: Layout.page,
     marginTop: 12,
     paddingTop: 16,
     paddingBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
   },
   summaryHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    paddingHorizontal: 16,
+    paddingHorizontal: Layout.page,
     marginBottom: 4,
   },
   summaryText: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...Typography.body,
+    fontWeight: '500',
     color: Colors.textDark,
   },
   summarySubText: {
-    fontSize: 12,
+    ...Typography.caption,
     color: Colors.textSecondary,
     marginTop: 2,
   },
   maxIndicatorText: {
-    fontSize: 12,
+    ...Typography.caption,
     color: Colors.textMuted,
   },
   svgWrapper: {

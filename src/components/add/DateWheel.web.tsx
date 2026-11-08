@@ -1,3 +1,4 @@
+import { Colors } from '../../constants/theme';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DateWheelProps } from './DateWheel.types';
 
@@ -59,7 +60,7 @@ export function DateWheel({ unit, label, value, min, max, rowHeight, visibleRows
       {Array.from({ length: end - start + 1 }, (_, index) => start + index).map(item => {
         const distance = Math.abs(item - value);
         return <div key={item} aria-hidden="true" onClick={() => select(item)} data-testid={`date-wheel-${unit}-${item}`}
-          style={{ position: 'absolute', top: (item - min + paddingRows) * rowHeight, width: '100%', height: rowHeight, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', userSelect: 'none', color: '#262626', fontSize: distance === 0 ? 22 : 19, fontWeight: distance === 0 ? 600 : 400, opacity: distance === 0 ? 1 : distance === 1 ? 0.45 : 0.18, fontVariantNumeric: 'tabular-nums' }}>
+          style={{ position: 'absolute', top: (item - min + paddingRows) * rowHeight, width: '100%', height: rowHeight, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', userSelect: 'none', color: Colors.textDark, fontSize: distance === 0 ? 20 : 16, fontWeight: distance === 0 ? 500 : 400, opacity: distance === 0 ? 1 : distance === 1 ? 0.45 : 0.18, fontVariantNumeric: 'tabular-nums' }}>
           {unit === 'year' ? item : String(item).padStart(2, '0')}
         </div>;
       })}

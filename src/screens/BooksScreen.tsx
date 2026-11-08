@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Colors } from '../constants/theme';
+import { Colors, Typography, Layout, IconSizes } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
 import { getMonthlySummary } from '../database/db';
 import { BudgetModal } from '../components/home/BudgetModal';
@@ -51,7 +51,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
       <SafeAreaView edges={['top', 'left', 'right']} style={[styles.header, { backgroundColor: preferences.accent }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <TouchableOpacity onPress={() => setToolSection('books')} accessibilityRole="button" accessibilityLabel="管理和切换账本"><Text style={styles.title} numberOfLines={1}>{books.find(book => book.id === activeBookId)?.name || '日常账本'} ▾</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.bookSelector} onPress={() => setToolSection('books')} accessibilityRole="button" accessibilityLabel="管理和切换账本"><Text style={styles.title} numberOfLines={1}>{books.find(book => book.id === activeBookId)?.name || '日常账本'}</Text><Ionicons name="chevron-down" size={IconSizes.small} color={Colors.textDark} /></TouchableOpacity>
             <Text style={styles.subtitle}>{books.length} 个独立账本 · 点击名称管理</Text>
           </View>
           <TouchableOpacity
@@ -64,7 +64,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
             accessibilityRole="button"
             accessibilityLabel="选择账本月份"
           >
-            <Ionicons name="calendar-outline" size={19} color={Colors.textDark} />
+            <Ionicons name="calendar-outline" size={IconSizes.control} color={Colors.textDark} />
             <Text style={styles.monthButtonLabel}>选月份</Text>
           </TouchableOpacity>
         </View>
@@ -79,7 +79,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
         <View style={styles.overviewCard}>
           <View style={styles.cardHeading}>
             <View style={styles.bookIcon}>
-              <Ionicons name="wallet-outline" size={23} color={Colors.textDark} />
+              <Ionicons name="wallet-outline" size={IconSizes.control} color={Colors.textDark} />
             </View>
             <View style={styles.bookHeading}>
               <Text style={styles.bookTitle}>{currentYear}年{currentMonth}月账本</Text>
@@ -127,7 +127,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
               <Text style={styles.caption}>
                 {budget > 0 ? `预算 ¥${money(budget)}` : '去设置'}
               </Text>
-              <Ionicons name="chevron-forward" size={14} color={Colors.textSecondary} />
+              <Ionicons name="chevron-forward" size={IconSizes.small} color={Colors.textSecondary} />
             </View>
           </View>
           <Text style={[styles.budgetStatus, budget > 0 && budgetDifference < 0 && styles.negative]}>
@@ -147,8 +147,8 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
         </TouchableOpacity>
 
         <View style={{ flexDirection: 'row', gap: 10, marginBottom: 18 }}>
-          <TouchableOpacity style={[styles.budgetCard, { flex: 1, marginBottom: 0 }]} accessibilityRole="button" accessibilityLabel="打开分类预算" onPress={() => setToolSection('budgets')}><Ionicons name="pie-chart-outline" size={23} color="#987900" /><Text style={styles.sectionTitle}>分类预算</Text><Text style={styles.caption}>逐类掌握花费</Text></TouchableOpacity>
-          <TouchableOpacity style={[styles.budgetCard, { flex: 1, marginBottom: 0 }]} accessibilityRole="button" accessibilityLabel="打开定时记账" onPress={() => setToolSection('recurring')}><Ionicons name="repeat-outline" size={23} color="#987900" /><Text style={styles.sectionTitle}>定时记账</Text><Text style={styles.caption}>到期自动补记</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.budgetCard, { flex: 1, marginBottom: 0 }]} accessibilityRole="button" accessibilityLabel="打开分类预算" onPress={() => setToolSection('budgets')}><Ionicons name="pie-chart-outline" size={IconSizes.control} color={Colors.textRegular} /><Text style={styles.sectionTitle}>分类预算</Text><Text style={styles.caption}>逐类掌握花费</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.budgetCard, { flex: 1, marginBottom: 0 }]} accessibilityRole="button" accessibilityLabel="打开定时记账" onPress={() => setToolSection('recurring')}><Ionicons name="repeat-outline" size={IconSizes.control} color={Colors.textRegular} /><Text style={styles.sectionTitle}>定时记账</Text><Text style={styles.caption}>到期自动补记</Text></TouchableOpacity>
         </View>
         <View style={styles.historyHeading}>
           <Text style={styles.sectionTitle}>月度账本</Text>
@@ -174,7 +174,7 @@ export const BooksScreen: React.FC<BooksScreenProps> = ({ onOpenDetails }) => {
                   收入 {money(book.totalIncome)} · 支出 {money(book.totalExpense)}
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={17} color={Colors.textMuted} />
+              <Ionicons name="chevron-forward" size={IconSizes.small} color={Colors.textMuted} />
             </TouchableOpacity>
           ))}
         </View>
@@ -193,53 +193,54 @@ const styles = StyleSheet.create({
   header: { backgroundColor: Colors.primaryYellow },
   headerRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24,
+    paddingHorizontal: Layout.page, paddingVertical: 14, minHeight: 56,
   },
-  title: { fontSize: 24, fontWeight: '700', color: Colors.textDark },
-  subtitle: { fontSize: 12, lineHeight: 18, marginTop: 6, color: '#796321' },
+  bookSelector: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { ...Typography.title, color: Colors.textDark, flexShrink: 1 },
+  subtitle: { ...Typography.caption, lineHeight: 18, marginTop: 6, color: Colors.textRegular },
   monthButton: {
-    minHeight: 44, paddingHorizontal: 12, borderRadius: 14,
+    minHeight: Layout.touch, paddingHorizontal: 12, borderRadius: Layout.controlRadius,
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: 'rgba(255,255,255,0.4)',
   },
-  monthButtonLabel: { fontSize: 12, fontWeight: '600', color: Colors.textDark },
+  monthButtonLabel: { ...Typography.caption, fontWeight: '500', color: Colors.textDark },
   scroll: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  overviewCard: { backgroundColor: Colors.cardBackground, borderRadius: 20, padding: 20 },
+  content: { padding: Layout.page, paddingBottom: 32, gap: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  overviewCard: { backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, padding: Layout.page },
   cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bookIcon: {
-    width: 44, height: 44, borderRadius: 14, backgroundColor: Colors.primaryYellowLight,
+    width: 44, height: 44, borderRadius: Layout.cardRadius, backgroundColor: Colors.primaryYellowLight,
     alignItems: 'center', justifyContent: 'center',
   },
   bookHeading: { flex: 1 },
-  bookTitle: { fontSize: 16, fontWeight: '700', color: Colors.textDark, marginBottom: 4 },
-  caption: { fontSize: 12, lineHeight: 18, color: Colors.textSecondary },
-  monthBadge: { backgroundColor: Colors.background, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  monthBadgeText: { fontSize: 10, color: Colors.textSecondary },
-  balanceLabel: { fontSize: 12, color: Colors.textSecondary, marginTop: 24 },
-  balance: { fontSize: 32, lineHeight: 42, fontWeight: '700', color: Colors.textDark, marginTop: 4 },
+  bookTitle: { ...Typography.section, fontWeight: '500', color: Colors.textDark, marginBottom: 4 },
+  caption: { ...Typography.caption, lineHeight: 18, color: Colors.textSecondary },
+  monthBadge: { backgroundColor: Colors.background, paddingHorizontal: 8, paddingVertical: 4, borderRadius: Layout.controlRadius },
+  monthBadgeText: { ...Typography.caption, color: Colors.textSecondary },
+  balanceLabel: { ...Typography.caption, color: Colors.textSecondary, marginTop: 24 },
+  balance: { ...Typography.stat, color: Colors.textDark, marginTop: 4 },
   negative: { color: Colors.dangerRed },
   totalsRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 18, marginTop: 18, borderTopWidth: 1, borderTopColor: Colors.borderLight },
   totalColumn: { flex: 1 },
-  total: { fontSize: 18, fontWeight: '600', color: Colors.textDark, marginTop: 4 },
+  total: { ...Typography.stat, color: Colors.textDark, marginTop: 4 },
   income: { color: Colors.incomeGreen },
   totalDivider: { width: 1, height: 34, backgroundColor: Colors.borderLight, marginRight: 20 },
-  budgetCard: { backgroundColor: Colors.cardBackground, borderRadius: 16, padding: 18 },
+  budgetCard: { backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, padding: Layout.page },
   budgetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   budgetAction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: Colors.textDark },
-  budgetStatus: { fontSize: 13, color: Colors.textRegular, marginTop: 12 },
+  sectionTitle: { ...Typography.section, color: Colors.textDark },
+  budgetStatus: { ...Typography.body, color: Colors.textRegular, marginTop: 12 },
   progressTrack: { height: 5, borderRadius: 3, backgroundColor: Colors.background, overflow: 'hidden', marginTop: 12 },
   progressFill: { height: '100%', borderRadius: 3 },
   historyHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, paddingHorizontal: 2 },
-  historyCard: { backgroundColor: Colors.cardBackground, borderRadius: 16, paddingHorizontal: 16 },
+  historyCard: { backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, paddingHorizontal: Layout.page },
   historyRow: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   rowDivider: { borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  monthTile: { width: 42, height: 48, borderRadius: 10, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  monthTile: { width: 42, height: 48, borderRadius: Layout.controlRadius, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   currentMonthTile: { backgroundColor: Colors.primaryYellowLight },
-  monthTileText: { fontSize: 18, fontWeight: '600', color: Colors.textDark },
-  monthTileUnit: { fontSize: 10, color: Colors.textSecondary, marginTop: 1 },
+  monthTileText: { ...Typography.section, fontWeight: '500', color: Colors.textDark },
+  monthTileUnit: { ...Typography.caption, color: Colors.textSecondary, marginTop: 1 },
   historyInfo: { flex: 1, minWidth: 0 },
-  historyTitle: { fontSize: 14, fontWeight: '600', color: Colors.textDark },
-  historySummary: { fontSize: 11, lineHeight: 16, color: Colors.textSecondary, marginTop: 5 },
+  historyTitle: { ...Typography.body, fontWeight: '500', color: Colors.textDark },
+  historySummary: { ...Typography.caption, color: Colors.textSecondary, marginTop: 5 },
 });

@@ -31,10 +31,10 @@ export function entryRemarkCandidates(transactions: Transaction[], templates: Tr
     if (!note || seen.has(key)) return [];
     seen.add(key);
     return [note];
-  }).slice(0, 40);
+  }).slice(0, 10);
 }
 
 export function matchRemarks(candidates: string[], query: string): string[] {
   const term = query.trim().toLocaleLowerCase();
-  return candidates.filter(note => note.toLocaleLowerCase() !== term && (!term || note.toLocaleLowerCase().includes(term))).slice(0, 6);
+  return candidates.filter(note => note.toLocaleLowerCase() !== term && (!term || note.toLocaleLowerCase().includes(term))).slice(0, 10);
 }

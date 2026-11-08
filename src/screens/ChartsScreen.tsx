@@ -10,14 +10,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { TransactionType } from '../types';
-import { Colors } from '../constants/theme';
+import { Colors, Typography, Layout, IconSizes } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
 import * as db from '../database/db';
 import { DonutPieChart } from '../components/charts/DonutPieChart';
 import { TrendLineChart } from '../components/charts/TrendLineChart';
 import { RankingList } from '../components/charts/RankingList';
-import { aggregateMonthlyTrend, shiftPeriod } from '../utils/ledger';
+import { aggregateMonthlyTrend, billingMonthAnchor, billingMonthReference, shiftPeriod } from '../utils/ledger';
 import { localDateString } from '../utils/calendar';
+import { billingRange } from '../utils/advanced';
+import { fromCents, toCents } from '../database/money';
 
 type PeriodType = 'week' | 'month' | 'year';
 type ViewMode = 'pie' | 'trend';
@@ -29,11 +31,19 @@ export const ChartsScreen: React.FC = () => {
   const [activePeriod, setActivePeriod] = useState<PeriodType>('month');
   const [viewMode, setViewMode] = useState<ViewMode>('pie'); // Default to pie chart per user's request!
 
-  const [dateRef, setDateRef] = useState(() => `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`);
-  useEffect(() => { const timer = setTimeout(() => setDateRef(`${currentYear}-${String(currentMonth).padStart(2, '0')}-01`), 0); return () => clearTimeout(timer); }, [currentYear, currentMonth, activeBookId]);
+  const [selectedDate, setSelectedDate] = useState(() => billingMonthAnchor(currentYear, currentMonth, preferences.startDay));
+  useEffect(() => {
+    const timer = setTimeout(() => setSelectedDate(billingMonthAnchor(currentYear, currentMonth, preferences.startDay)), 0);
+    return () => clearTimeout(timer);
+  }, [currentYear, currentMonth, activeBookId, preferences.startDay]);
+  const dateRef = activePeriod === 'month' ? billingMonthReference(selectedDate, preferences.startDay) : selectedDate;
   const navigatePeriod = (delta: number) => {
     triggerHaptic('selection');
-    setDateRef(value => shiftPeriod(value, activePeriod, delta));
+    const next = shiftPeriod(dateRef, activePeriod, delta);
+    if (activePeriod === 'month') {
+      const [year, month] = next.split('-').map(Number);
+      setSelectedDate(billingRange(year, month, preferences.startDay).start);
+    } else setSelectedDate(next);
   };
 
   const handleTypeToggle = () => {
@@ -75,7 +85,7 @@ export const ChartsScreen: React.FC = () => {
   }, [activeType, activePeriod, dateRef, dataVersion]);
 
   const totalAmount = useMemo(() => {
-    return categoryStats.reduce((acc, cur) => acc + cur.amount, 0);
+    return fromCents(categoryStats.reduce((acc, cur) => acc + toCents(cur.amount), 0));
   }, [categoryStats]);
 
   // Date range label
@@ -95,8 +105,9 @@ export const ChartsScreen: React.FC = () => {
   const range = db.getDateRangeForPeriod(activePeriod, dateRef);
   const previousRange = db.getDateRangeForPeriod(activePeriod, shiftPeriod(dateRef, activePeriod, -1));
   const periodRows = recentTransactions.filter(row => row.type === activeType && row.date >= range.start && row.date <= range.end);
-  const previousTotal = recentTransactions.filter(row => row.type === activeType && row.date >= previousRange.start && row.date <= previousRange.end).reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
-  const currentTotal = periodRows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+  const previousTotal = recentTransactions.filter(row => row.type === activeType && row.date >= previousRange.start && row.date <= previousRange.end).reduce((sum, row) => sum + toCents(row.amount), 0);
+  const currentTotal = periodRows.reduce((sum, row) => sum + toCents(row.amount), 0);
+  const highestAmount = periodRows.reduce((highest, row) => Math.max(highest, row.amount), 0);
   const comparison = previousTotal ? `${currentTotal >= previousTotal ? '+' : ''}${((currentTotal - previousTotal) / previousTotal * 100).toFixed(1)}%` : '上期无记录';
   const openCategory = (categoryId: string) => router.push({ pathname: '/', params: { categoryId, transactionType: activeType, filterStart: range.start, filterEnd: range.end } });
   return (
@@ -116,7 +127,7 @@ export const ChartsScreen: React.FC = () => {
               <Text style={styles.typeText}>
                 {activeType === 'expense' ? '支出' : '收入'}
               </Text>
-              <Ionicons name="caret-down" size={14} color={Colors.textDark} style={styles.caret} />
+              <Ionicons name="chevron-down" size={IconSizes.small} color={Colors.textDark} style={styles.caret} />
             </TouchableOpacity>
 
             {/* View Mode Toggle: Pie vs Trend */}
@@ -129,9 +140,9 @@ export const ChartsScreen: React.FC = () => {
                 accessibilityLabel="饼图视图"
               >
                 <Ionicons
-                  name="pie-chart"
-                  size={14}
-                  color={viewMode === 'pie' ? Colors.textDark : '#665500'}
+                  name="pie-chart-outline"
+                  size={IconSizes.small}
+                  color={viewMode === 'pie' ? Colors.textDark : Colors.textRegular}
                 />
                 <Text
                   style={[
@@ -152,8 +163,8 @@ export const ChartsScreen: React.FC = () => {
               >
                 <Ionicons
                   name="trending-up"
-                  size={14}
-                  color={viewMode === 'trend' ? Colors.textDark : '#665500'}
+                  size={IconSizes.small}
+                  color={viewMode === 'trend' ? Colors.textDark : Colors.textRegular}
                 />
                 <Text
                   style={[
@@ -200,10 +211,10 @@ export const ChartsScreen: React.FC = () => {
 
           {/* Time Range Sub-bar */}
           <View style={styles.rangeSubBar}>
-            <TouchableOpacity onPress={() => navigatePeriod(-1)} accessibilityRole="button" accessibilityLabel="查看上一期" style={styles.periodArrow}><Ionicons name="chevron-back" size={20} color={Colors.textDark} /></TouchableOpacity>
+            <TouchableOpacity onPress={() => navigatePeriod(-1)} accessibilityRole="button" accessibilityLabel="查看上一期" style={styles.periodArrow}><Ionicons name="chevron-back" size={IconSizes.control} color={Colors.textDark} /></TouchableOpacity>
             <Text style={[styles.rangeText, { flex: 1, textAlign: 'center' }]}>{rangeLabel}</Text>
-            <TouchableOpacity onPress={() => navigatePeriod(1)} accessibilityRole="button" accessibilityLabel="查看下一期" style={styles.periodArrow}><Ionicons name="chevron-forward" size={20} color={Colors.textDark} /></TouchableOpacity>
-            <TouchableOpacity onPress={() => setDateRef(localDateString())} accessibilityRole="button" accessibilityLabel="回到当前周期" style={styles.periodArrow}><Text style={styles.rangeText}>今天</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => navigatePeriod(1)} accessibilityRole="button" accessibilityLabel="查看下一期" style={styles.periodArrow}><Ionicons name="chevron-forward" size={IconSizes.control} color={Colors.textDark} /></TouchableOpacity>
+            <TouchableOpacity onPress={() => setSelectedDate(localDateString())} accessibilityRole="button" accessibilityLabel="回到当前周期" style={styles.periodArrow}><Text style={styles.rangeText}>今天</Text></TouchableOpacity>
           </View>
         </SafeAreaView>
       </View>
@@ -215,10 +226,10 @@ export const ChartsScreen: React.FC = () => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ margin: 16, padding: 14, borderRadius: 12, backgroundColor: '#FFFFFF', flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
-          <View><Text style={{ color: '#999999', fontSize: 12 }}>账单笔数</Text><Text style={{ fontSize: 20, color: '#333333', marginTop: 5 }}>{periodRows.length}</Text></View>
-          <View><Text style={{ color: '#999999', fontSize: 12 }}>较上期总额</Text><Text style={{ fontSize: 20, color: '#333333', marginTop: 5 }}>{preferences.hideAmounts ? '••••' : comparison}</Text></View>
-          <View><Text style={{ color: '#999999', fontSize: 12 }}>单笔最高</Text><Text style={{ fontSize: 20, color: '#333333', marginTop: 5 }}>¥{money(Math.max(0, ...periodRows.map(row => row.amount)))}</Text></View>
+        <View style={{ margin: Layout.page, padding: Layout.page, borderRadius: Layout.cardRadius, backgroundColor: Colors.cardBackground, flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
+          <View><Text style={{ color: Colors.textSecondary, ...Typography.caption }}>账单笔数</Text><Text style={{ ...Typography.stat, color: Colors.textDark, marginTop: 5 }}>{periodRows.length}</Text></View>
+          <View><Text style={{ color: Colors.textSecondary, ...Typography.caption }}>较上期总额</Text><Text style={{ ...Typography.stat, color: Colors.textDark, marginTop: 5 }}>{preferences.hideAmounts ? '••••' : comparison}</Text></View>
+          <View><Text style={{ color: Colors.textSecondary, ...Typography.caption }}>单笔最高</Text><Text style={{ ...Typography.stat, color: Colors.textDark, marginTop: 5 }}>¥{money(highestAmount)}</Text></View>
         </View>
         {/* Chart View (Pie Chart or Trend Line) */}
         {viewMode === 'pie' ? (
@@ -252,32 +263,25 @@ const styles = StyleSheet.create({
   },
   header: {
     backgroundColor: Colors.primaryYellow,
-    borderBottomLeftRadius: 18,
-    borderBottomRightRadius: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 4,
   },
   safeArea: {
-    paddingHorizontal: 16,
+    paddingHorizontal: Layout.page,
     paddingBottom: 10,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    minHeight: 56,
   },
   typeDropdown: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    minHeight: Layout.touch,
   },
   typeText: {
-    fontSize: 20,
-    fontWeight: '700',
+    ...Typography.title,
+    fontWeight: '500',
     color: Colors.textDark,
   },
   caret: {
@@ -287,69 +291,67 @@ const styles = StyleSheet.create({
   viewModeToggle: {
     flexDirection: 'row',
     backgroundColor: 'rgba(255, 255, 255, 0.4)',
-    borderRadius: 16,
+    borderRadius: Layout.controlRadius,
     padding: 3,
     gap: 2,
   },
   viewModeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    minHeight: 38,
+    justifyContent: 'center',
     paddingHorizontal: 10,
-    borderRadius: 14,
+    borderRadius: Layout.controlRadius,
     gap: 4,
   },
   viewModeBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    backgroundColor: Colors.cardBackground,
   },
   viewModeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#665500',
+    ...Typography.caption,
+    fontWeight: '500',
+    color: Colors.textRegular,
   },
   viewModeTextActive: {
     color: Colors.textDark,
-    fontWeight: '700',
+    fontWeight: '500',
   },
   periodTabs: {
     flexDirection: 'row',
-    backgroundColor: '#262626',
-    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+    borderRadius: Layout.controlRadius,
     padding: 3,
     marginTop: 8,
   },
   periodTabItem: {
     flex: 1,
-    paddingVertical: 6,
+    minHeight: 38,
+    justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 6,
+    borderRadius: Layout.controlRadius,
   },
   periodTabItemActive: {
-    backgroundColor: Colors.primaryYellow,
+    backgroundColor: Colors.cardBackground,
   },
   periodTabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#A0A0A0',
+    ...Typography.body,
+    fontWeight: '500',
+    color: Colors.textSecondary,
   },
   periodTabTextActive: {
     color: Colors.textDark,
-    fontWeight: '700',
+    fontWeight: '500',
   },
-  periodArrow: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  periodArrow: { minWidth: Layout.touch, minHeight: Layout.touch, alignItems: 'center', justifyContent: 'center' },
   rangeSubBar: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 10,
   },
   rangeText: {
-    fontSize: 13,
-    color: '#665500',
-    fontWeight: '600',
+    ...Typography.body,
+    color: Colors.textRegular,
+    fontWeight: '500',
   },
   scrollView: {
     flex: 1,

@@ -1,3 +1,4 @@
+import { useEntryDimensions } from '../../hooks/useEntryDimensions';
 import React from 'react';
 import {
   View,
@@ -5,11 +6,10 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  useWindowDimensions,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Category } from '../../types';
-import { Colors } from '../../constants/theme';
+import { Typography, Colors } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 
 interface CategoryGridProps {
@@ -19,19 +19,23 @@ interface CategoryGridProps {
   onOpenSettings: () => void;
   searching?: boolean;
   scrollEnabled?: boolean;
+  settingsLabel?: string;
+  settingsAccessibilityLabel?: string;
+  settingsIcon?: React.ComponentProps<typeof Ionicons>['name'];
 }
 
-export const CategoryGrid: React.FC<CategoryGridProps> = ({
+export const CategoryGrid = React.memo(function CategoryGrid({
   categories,
   selectedCategoryId,
   onSelectCategory,
   onOpenSettings,
   searching = false,
   scrollEnabled = true,
-}) => {
-  const { height, width } = useWindowDimensions();
+  settingsLabel = '设置', settingsAccessibilityLabel = '分类列表设置', settingsIcon = 'settings-outline',
+}: CategoryGridProps) {
+  const { height, width } = useEntryDimensions();
   const compact = height < 480 && width > height;
-  const { triggerHaptic } = useBookkeeping();
+  const { triggerHaptic, preferences } = useBookkeeping();
 
   const handlePress = (cat: Category) => {
     triggerHaptic('selection');
@@ -71,13 +75,13 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
                 style={[
                   styles.iconCircle,
                   compact && styles.compactCircle,
-                  isSelected && styles.iconCircleActive,
+                  isSelected && { backgroundColor: preferences?.accent || Colors.primaryYellow },
                 ]}
               >
                 <Ionicons
                   name={(cat.icon || 'pricetag-outline') as any}
-                  size={24}
-                  color={isSelected ? Colors.textDark : '#555555'}
+                  size={28}
+                  color={isSelected ? Colors.textDark : Colors.textRegular}
                 />
               </View>
               <Text
@@ -93,16 +97,16 @@ export const CategoryGrid: React.FC<CategoryGridProps> = ({
           })}
           <TouchableOpacity style={[styles.itemWrapper, compact && { marginBottom: 8 }]} activeOpacity={0.7}
             onPress={() => { triggerHaptic('selection'); onOpenSettings(); }}
-            accessibilityRole="button" accessibilityLabel="分类列表设置" testID="category-grid-settings">
-            <View style={[styles.iconCircle, compact && styles.compactCircle, styles.settingsCircle]}>
-              <Ionicons name="settings-outline" size={24} color="#8B6B11" />
+            accessibilityRole="button" accessibilityLabel={settingsAccessibilityLabel} testID="category-grid-settings">
+            <View style={[styles.iconCircle, compact && styles.compactCircle]}>
+              <Ionicons name={settingsIcon} size={28} color="#555555" />
             </View>
-            <Text style={[styles.nameLabel, styles.settingsLabel]}>分类设置</Text>
+            <Text style={styles.nameLabel}>{settingsLabel}</Text>
           </TouchableOpacity>
         </View>
     </ScrollView>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -111,7 +115,7 @@ const styles = StyleSheet.create({
   scrollable: { flex: 1 },
   expanded: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   contentContainer: {
-    paddingVertical: 16,
+    paddingVertical: 20,
     paddingHorizontal: 12,
     flexGrow: 1,
   },
@@ -123,36 +127,26 @@ const styles = StyleSheet.create({
   itemWrapper: {
     width: '25%', // 4 columns exactly
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   iconCircle: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#F3F4F6',
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#F5F5F5',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
   },
-  iconCircleActive: {
-    backgroundColor: Colors.primaryYellow,
-    shadowColor: Colors.primaryYellowDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 4,
-    elevation: 3,
-  },
   compactCircle: { width: 36, height: 36, borderRadius: 18, marginBottom: 3 },
-  settingsCircle: { backgroundColor: '#FFF7D8', borderWidth: 1, borderColor: '#F0D778' },
-  settingsLabel: { color: '#8B6B11', fontWeight: '600' },
   nameLabel: {
-    fontSize: 12,
-    color: '#666666',
-    fontWeight: '500',
+    ...Typography.label,
+    color: Colors.textRegular,
+    fontWeight: '400',
   },
   nameLabelActive: {
     color: Colors.textDark,
-    fontWeight: '700',
+    fontWeight: '400',
   },
   emptyState: {
     flex: 1,
@@ -164,7 +158,7 @@ const styles = StyleSheet.create({
   emptyTitle: {
     marginTop: 10,
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '500',
     color: Colors.textRegular,
   },
   emptySubtitle: {

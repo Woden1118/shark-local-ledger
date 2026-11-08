@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Colors } from '../../constants/theme';
+import { Typography, Colors, Layout } from '../../constants/theme';
 import { FormInput } from './FormInput';
 
 type PromptButton = Omit<AlertButton, 'onPress'> & { onPress?: (text: string) => void };
@@ -118,14 +118,14 @@ export function AppDialogHost() {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.4)' },
-  card: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: Colors.cardBackground, borderRadius: 16, padding: 20 },
-  title: { fontSize: 18, fontWeight: '700', color: Colors.textDark, marginBottom: 12 },
+  card: { width: '100%', maxWidth: 440, maxHeight: '90%', backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, padding: 20 },
+  title: { ...Typography.title, color: Colors.textDark, marginBottom: 12 },
   content: { flexGrow: 0 },
-  message: { fontSize: 15, lineHeight: 23, color: Colors.textRegular },
+  message: { ...Typography.body, color: Colors.textRegular },
   input: { marginTop: 16 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 20 },
   button: { flexGrow: 1, minWidth: 80, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 8, alignItems: 'center', backgroundColor: Colors.primaryYellow },
   cancelButton: { backgroundColor: Colors.background },
-  buttonText: { fontSize: 15, fontWeight: '600', color: Colors.textDark },
+  buttonText: { ...Typography.bodyStrong, color: Colors.textDark },
   destructiveText: { color: Colors.dangerRed },
 });

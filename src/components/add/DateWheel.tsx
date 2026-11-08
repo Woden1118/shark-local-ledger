@@ -1,3 +1,4 @@
+import { Colors } from '../../constants/theme';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { FlatList, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { DateWheelProps } from './DateWheel.types';
@@ -40,7 +41,7 @@ export function DateWheel({ unit, label, value, min, max, rowHeight, visibleRows
         const distance = Math.abs(item - value);
         return <TouchableOpacity style={{ height: rowHeight, alignItems: 'center', justifyContent: 'center' }}
           onPress={() => select(item, true)} accessibilityRole="button" accessibilityLabel={`选择${label} ${item}`} accessibilityState={{ selected: item === value }}>
-          <Text style={[styles.text, { fontSize: distance === 0 ? 22 : 19, opacity: distance === 0 ? 1 : distance === 1 ? 0.45 : 0.18, fontWeight: distance === 0 ? '600' : '400' }]}>
+          <Text style={[styles.text, { fontSize: distance === 0 ? 20 : 16, opacity: distance === 0 ? 1 : distance === 1 ? 0.45 : 0.18, fontWeight: distance === 0 ? '500' : '400' }]}>
             {unit === 'year' ? item : String(item).padStart(2, '0')}
           </Text>
         </TouchableOpacity>;
@@ -48,4 +49,4 @@ export function DateWheel({ unit, label, value, min, max, rowHeight, visibleRows
   </View>;
 }
 
-const styles = StyleSheet.create({ list: { flex: 1 }, text: { color: '#262626', fontVariant: ['tabular-nums'] } });
+const styles = StyleSheet.create({ list: { flex: 1 }, text: { color: Colors.textDark, fontVariant: ['tabular-nums'] } });

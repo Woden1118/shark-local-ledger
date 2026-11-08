@@ -1,3 +1,4 @@
+import { Colors, Layout, Typography } from '../../constants/theme';
 import React from 'react';
 import { Text, TouchableOpacity } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -13,5 +14,5 @@ export function LocalTextPicker({ format, onRead, onError }: LocalTextPickerProp
       onRead(await new File(asset.uri).text());
     } catch (cause) { onError(cause instanceof Error ? cause.message : '文件读取失败，请重试'); }
   };
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`选择 ${format.toUpperCase()} 文件`} onPress={() => { void read(); }} style={{ minHeight: 46, borderRadius: 10, backgroundColor: '#FFF6D1', alignItems: 'center', justifyContent: 'center' }}><Text>选择本机 {format.toUpperCase()} 文件</Text></TouchableOpacity>;
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`选择 ${format.toUpperCase()} 文件`} onPress={() => { void read(); }} style={{ minHeight: Layout.touch, borderRadius: Layout.controlRadius, backgroundColor: Colors.primaryYellowLight, alignItems: 'center', justifyContent: 'center' }}><Text style={{ ...Typography.bodyStrong, color: Colors.textDark }}>选择本机 {format.toUpperCase()} 文件</Text></TouchableOpacity>;
 }

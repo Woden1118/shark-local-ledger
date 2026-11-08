@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,8 +8,9 @@ import {
 import { Alert } from '../common/AppDialog';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Transaction } from '../../types';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout, IconSizes } from '../../constants/theme';
 import { SwipeableRow } from './SwipeableRow';
+import { TransactionDetailsModal } from './TransactionDetailsModal';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 
 interface TransactionItemProps {
@@ -26,6 +27,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
     saveTemplateFromTransaction,
     triggerHaptic, money,
   } = useBookkeeping();
+  const [detailOpen, setDetailOpen] = useState(false);
 
   const handleDelete = () => {
     onOpenChange(false);
@@ -47,17 +49,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
   const handlePress = () => {
     onOpenChange(false);
     triggerHaptic('impact');
-    Alert.alert('账单详情', `${transaction.categoryName}  ${transaction.remark ? `(${transaction.remark})` : ''}\n金额: ¥${money(transaction.amount)}\n日期: ${transaction.date}`, [
-      { text: '编辑', onPress: () => openAddModal(transaction) },
-      { text: '删除', style: 'destructive', onPress: handleDelete },
-      { text: '存为常用', onPress: () => {
-        try {
-          saveTemplateFromTransaction(transaction);
-          Alert.alert('已保存', '以后可以从记账面板的“常用”快速复用。');
-        } catch { Alert.alert('保存失败', '常用模板未能保存，请重试。'); }
-      } },
-      { text: '取消', style: 'cancel' },
-    ]);
+    setDetailOpen(true);
   };
 
   const isExpense = transaction.type === 'expense';
@@ -66,9 +58,9 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
     : `+${money(transaction.amount)}`;
 
   return (
-    <SwipeableRow open={open} onOpenChange={onOpenChange} actions={<>
+    <><SwipeableRow open={open} onOpenChange={onOpenChange} actions={<>
       <TouchableOpacity style={[styles.swipeAction, styles.deleteAction]} onPress={handleDelete} accessibilityRole="button" accessibilityLabel={`删除账单 ${transaction.remark || transaction.categoryName}`}>
-        <Ionicons name="trash-outline" size={20} color="#FFFFFF" /><Text style={[styles.actionText, { color: '#FFFFFF' }]}>删除</Text>
+        <Ionicons name="trash-outline" size={IconSizes.control} color={Colors.cardBackground} /><Text style={[styles.actionText, { color: Colors.cardBackground }]}>删除</Text>
       </TouchableOpacity>
     </>}>
     <TouchableOpacity
@@ -83,13 +75,13 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
       <View
         style={[
           styles.iconCircle,
-          { backgroundColor: isExpense ? '#F5F5F5' : '#EFF8F3' },
+          { backgroundColor: Colors.background },
         ]}
       >
         <Ionicons
           name={(transaction.categoryIcon || 'pricetag-outline') as any}
-          size={23}
-          color={isExpense ? '#D4A017' : Colors.incomeGreen}
+          size={IconSizes.control}
+          color={isExpense ? Colors.textRegular : Colors.incomeGreen}
         />
       </View>
 
@@ -98,7 +90,8 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
         <Text style={styles.nameText} numberOfLines={1}>
           {transaction.remark ? transaction.remark : transaction.categoryName}
         </Text>
-        {transaction.tags?.length ? <Text style={{ color: '#A7A7A7', fontSize: 11, marginTop: 3 }} numberOfLines={1}>{transaction.tags.map(tag => '#' + tag).join('  ')}</Text> : null}
+        {transaction.remark ? <Text style={styles.categoryText} numberOfLines={1}>{transaction.categoryName}</Text> : null}
+        {transaction.tags?.length ? <Text style={{ color: Colors.textMuted, ...Typography.caption, marginTop: 3 }} numberOfLines={1}>{transaction.tags.map(tag => '#' + tag).join('  ')}</Text> : null}
       </View>
 
       {/* Amount */}
@@ -114,22 +107,33 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
       </Text>
     </TouchableOpacity>
     </SwipeableRow>
+    {detailOpen ? <TransactionDetailsModal transaction={transaction}
+      onClose={() => setDetailOpen(false)}
+      onEdit={() => { setDetailOpen(false); openAddModal(transaction); }}
+      onDelete={() => { setDetailOpen(false); handleDelete(); }}
+      onSaveTemplate={() => {
+        setDetailOpen(false);
+        try {
+          saveTemplateFromTransaction(transaction);
+          Alert.alert('已保存', '以后可以从记账面板的“常用”快速复用。');
+        } catch { Alert.alert('保存失败', '常用模板未能保存，请重试。'); }
+      }} /> : null}</>
   );
 };
 
 const styles = StyleSheet.create({
   swipeAction: { width: 72, alignItems: 'center', justifyContent: 'center', gap: 5 },
   deleteAction: { backgroundColor: Colors.dangerRed },
-  actionText: { fontSize: 13, fontWeight: '600', color: Colors.textDark },
+  actionText: { ...Typography.body, fontWeight: '500', color: Colors.textDark },
   container: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 13,
-    paddingHorizontal: 16,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: Layout.page,
+    backgroundColor: Colors.cardBackground,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: Colors.borderLight,
   },
   iconCircle: {
     width: 38,
@@ -146,18 +150,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   nameText: {
-    fontSize: 16,
-    fontWeight: '400',
-    color: '#555555',
+    ...Typography.body,
+    color: Colors.textRegular,
   },
+  categoryText: { color: Colors.textSecondary, ...Typography.caption, marginTop: 4 },
   amountText: {
-    fontSize: 17,
+    ...Typography.section,
     fontWeight: '400',
     maxWidth: '48%',
     fontVariant: ['tabular-nums'],
   },
   expenseText: {
-    color: '#555555',
+    color: Colors.textRegular,
   },
   incomeText: {
     color: Colors.incomeGreen,

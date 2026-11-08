@@ -1,8 +1,8 @@
-# 鲨鱼记账功能对照与本地版验收
+# Woden 记账本功能对照与本地版验收
 
-更新：2026-11-04。本轮重点统一输入样式，补充账单导入和定时计划能力。代码和本地预览验证独立于线上发布。
+更新：2026-11-05。本轮重点是基础记账：完整账单详情、未保存内容保护、连续记账、计算器、统计周期与筛选分页；不扩展导入和同步。发布结果另见 TASK_STATE.md。
 
-参考对象是鲨鱼快游的原版鲨鱼记账及 Pro 功能说明，不是商店中使用相似名称的其他应用。来源：[官网](https://www.shayujizhang.com/)、[原版 App Store](https://apps.apple.com/cn/app/id1079718756)、[Pro 版 App Store](https://apps.apple.com/cn/app/id1163515895)。下表用自己的表述记录实际实现，不声称接入官方服务。
+参考对象是此前调研的官方记账应用及 Pro 功能说明，不是商店中使用相似名称的其他应用。来源：[官网](https://www.shayujizhang.com/)、[原版 App Store](https://apps.apple.com/cn/app/id1079718756)、[Pro 版 App Store](https://apps.apple.com/cn/app/id1163515895)。下表用自己的表述记录实际实现，不声称接入官方服务。
 
 | 功能 | 本地版实现与入口 |
 | --- | --- |

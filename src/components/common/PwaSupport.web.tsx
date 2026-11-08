@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Colors } from '../../constants/theme';
+import { Typography, Colors, Layout } from '../../constants/theme';
 
 type Phase = 'preparing' | 'ready' | 'error' | 'unsupported' | 'development';
 interface PwaStatus { phase: Phase; updateReady: boolean; standalone: boolean; }
@@ -206,7 +206,7 @@ export function PwaSettingsPanel() {
     <View style={styles.card}>
       <Text style={styles.title}>离线使用</Text>
       <View style={styles.statusRow}>
-        <Ionicons name={current.phase === 'ready' ? 'checkmark-circle' : 'cloud-download-outline'} size={21} color={current.phase === 'ready' ? Colors.incomeGreen : Colors.textSecondary} />
+        <Ionicons name={current.phase === 'ready' ? 'checkmark-circle-outline' : 'cloud-download-outline'} size={21} color={current.phase === 'ready' ? Colors.incomeGreen : Colors.textSecondary} />
         <Text style={styles.status} testID="pwa-offline-status" accessibilityLiveRegion="polite">{title}</Text>
       </View>
       <Text style={styles.caption}>{description}</Text>
@@ -237,15 +237,15 @@ const styles = StyleSheet.create({
   installHintAction: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center' },
   installHintText: { fontSize: 12, color: '#7A6B27', flexShrink: 1 },
   installHintClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  installHintSteps: { fontSize: 13, lineHeight: 21, color: '#7A6B27', paddingHorizontal: 16, paddingBottom: 12 },
-  card: { backgroundColor: Colors.cardBackground, borderRadius: 14, padding: 16, marginBottom: 16 },
-  title: { fontSize: 15, fontWeight: '700', color: Colors.textDark, marginBottom: 14 },
+  installHintSteps: { ...Typography.body, color: '#7A6B27', paddingHorizontal: 16, paddingBottom: 12 },
+  card: { backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, padding: 16, marginBottom: 16 },
+  title: { ...Typography.section, color: Colors.textDark, marginBottom: 14 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  status: { fontSize: 14, fontWeight: '600', color: Colors.textDark, flex: 1 },
+  status: { ...Typography.bodyStrong, color: Colors.textDark, flex: 1 },
   caption: { fontSize: 12, lineHeight: 20, color: Colors.textSecondary, marginTop: 6 },
-  instructions: { backgroundColor: Colors.background, borderRadius: 10, padding: 12, marginTop: 14 },
-  installTitle: { fontSize: 12, fontWeight: '600', color: Colors.textRegular },
-  backup: { fontSize: 11, lineHeight: 18, color: Colors.textSecondary, marginTop: 12 },
-  button: { minHeight: 44, borderRadius: 10, backgroundColor: Colors.primaryYellowLight, alignItems: 'center', justifyContent: 'center', marginTop: 12, padding: 10 },
-  buttonText: { color: Colors.textDark, fontSize: 12, fontWeight: '600' },
+  instructions: { backgroundColor: Colors.background, borderRadius: Layout.controlRadius, padding: 12, marginTop: 14 },
+  installTitle: { fontSize: 12, fontWeight: '500', color: Colors.textRegular },
+  backup: { ...Typography.caption, color: Colors.textSecondary, marginTop: 12 },
+  button: { minHeight: 44, borderRadius: Layout.controlRadius, backgroundColor: Colors.primaryYellowLight, alignItems: 'center', justifyContent: 'center', marginTop: 12, padding: 10 },
+  buttonText: { color: Colors.textDark, fontSize: 12, fontWeight: '500' },
 });

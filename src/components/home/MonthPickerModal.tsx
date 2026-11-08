@@ -8,7 +8,7 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout, IconSizes } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 
 interface MonthPickerModalProps {
@@ -49,7 +49,7 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
                   accessibilityLabel="上一年"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="chevron-back" size={20} color={Colors.textDark} />
+                  <Ionicons name="chevron-back" size={IconSizes.control} color={Colors.textDark} />
                 </TouchableOpacity>
 
                 <Text style={styles.yearText}>{selectedYear} 年</Text>
@@ -61,7 +61,7 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
                   accessibilityLabel="下一年"
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="chevron-forward" size={20} color={Colors.textDark} />
+                  <Ionicons name="chevron-forward" size={IconSizes.control} color={Colors.textDark} />
                 </TouchableOpacity>
               </View>
 
@@ -103,72 +103,16 @@ export const MonthPickerModal: React.FC<MonthPickerModalProps> = ({ visible, onC
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  card: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  yearRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    paddingHorizontal: 8,
-  },
-  arrowBtn: {
-    padding: 8,
-  },
-  yearText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: Colors.textDark,
-  },
-  monthGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  monthItem: {
-    width: '22%',
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#F5F6F8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monthItemActive: {
-    backgroundColor: Colors.primaryYellow,
-  },
-  monthText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: Colors.textRegular,
-  },
-  monthTextActive: {
-    color: Colors.textDark,
-    fontWeight: '700',
-  },
-  cancelBtn: {
-    marginTop: 18,
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  cancelText: {
-    fontSize: 15,
-    color: Colors.textSecondary,
-  },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', padding: Layout.page },
+  card: { width: '100%', maxWidth: 420, backgroundColor: Colors.cardBackground, borderRadius: Layout.cardRadius, padding: Layout.page },
+  yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  arrowBtn: { minWidth: Layout.touch, minHeight: Layout.touch, alignItems: 'center', justifyContent: 'center' },
+  yearText: { ...Typography.title, color: Colors.textDark },
+  monthGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
+  monthItem: { width: '22%', minHeight: Layout.touch, borderRadius: Layout.controlRadius, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  monthItemActive: { backgroundColor: Colors.primaryYellow },
+  monthText: { ...Typography.body, color: Colors.textRegular },
+  monthTextActive: { color: Colors.textDark, fontWeight: '500' },
+  cancelBtn: { marginTop: 16, minHeight: Layout.touch, alignItems: 'center', justifyContent: 'center' },
+  cancelText: { ...Typography.body, color: Colors.textSecondary },
 });

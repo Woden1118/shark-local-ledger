@@ -3,7 +3,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CategoryStat } from '../../types';
-import { Colors } from '../../constants/theme';
+import { Colors, Typography, Layout, IconSizes } from '../../constants/theme';
 
 interface RankingListProps {
   data: CategoryStat[];
@@ -24,7 +24,7 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type, onCategory
           <Text style={styles.emptyText}>当前时间段暂无排行数据</Text>
         </View>
       ) : (
-        data.map((item, index) => {
+        data.map((item) => {
           const isExpense = type === 'expense';
           return (
             <TouchableOpacity key={item.categoryId} style={styles.rankItem} onPress={() => onCategoryPress?.(item.categoryId)} accessibilityRole="button" accessibilityLabel={`查看分类明细 ${item.categoryName}`}>
@@ -32,22 +32,22 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type, onCategory
               <View
                 style={[
                   styles.iconBox,
-                  { backgroundColor: isExpense ? '#FFF9DB' : '#E8F5E9' },
+                  { backgroundColor: isExpense ? Colors.primaryYellowLight : Colors.background },
                 ]}
               >
                 <Ionicons
                   name={(item.categoryIcon || 'pricetag-outline') as any}
-                  size={20}
-                  color={isExpense ? '#D4A017' : Colors.incomeGreen}
+                  size={IconSizes.control}
+                  color={isExpense ? Colors.textRegular : Colors.incomeGreen}
                 />
               </View>
 
               {/* Progress & Info */}
               <View style={styles.infoCol}>
                 <View style={styles.nameRow}>
-                  <Text style={styles.categoryName}>{item.categoryName}</Text>
+                  <Text style={styles.categoryName} numberOfLines={2}>{item.categoryName}</Text>
                   <Text style={styles.percentText}>{item.percentage.toFixed(1)}%</Text>
-                  <Text style={styles.amountText}>{money(item.amount)}</Text>
+                  <Text style={styles.amountText}>¥{money(item.amount)}</Text>
                 </View>
 
                 {/* Progress bar */}
@@ -56,7 +56,7 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type, onCategory
                     style={[
                       styles.progressFill,
                       {
-                        width: `${Math.min(Math.max(item.percentage, 3), 100)}%`,
+                        width: `${Math.min(Math.max(item.percentage, 0), 100)}%`,
                         backgroundColor: isExpense
                           ? Colors.primaryYellow
                           : Colors.incomeGreen,
@@ -75,21 +75,16 @@ export const RankingList: React.FC<RankingListProps> = ({ data, type, onCategory
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginHorizontal: 16,
+    backgroundColor: Colors.cardBackground,
+    borderRadius: Layout.cardRadius,
+    marginHorizontal: Layout.page,
     marginTop: 14,
     marginBottom: 24,
     padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...Typography.section,
+    fontWeight: '500',
     color: Colors.textDark,
     marginBottom: 16,
   },
@@ -98,7 +93,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    fontSize: 13,
+    ...Typography.body,
     color: Colors.textMuted,
   },
   rankItem: {
@@ -123,25 +118,28 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   categoryName: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...Typography.body,
+    fontWeight: '500',
     color: Colors.textDark,
-    minWidth: 50,
+    flex: 1,
+    minWidth: 0,
   },
   percentText: {
-    fontSize: 12,
+    ...Typography.caption,
     color: Colors.textSecondary,
     marginLeft: 10,
-    flex: 1,
+    width: 54,
+    textAlign: 'right',
+    marginRight: 10,
   },
   amountText: {
-    fontSize: 15,
-    fontWeight: '700',
+    ...Typography.body,
+    fontWeight: '500',
     color: Colors.textDark,
   },
   progressTrack: {
     height: 6,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: Colors.background,
     borderRadius: 3,
     overflow: 'hidden',
   },

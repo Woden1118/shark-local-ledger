@@ -203,7 +203,7 @@ export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Tra
 export function updateTransaction(transaction: Transaction): void {
   const state = readState();
   const index = state.transactions.findIndex((item) => item.id === transaction.id);
-  if (index < 0) return;
+  if (index < 0) throw new Error('这笔账单已被删除，请返回明细后重新记账。');
   const transactions = state.transactions.slice();
   transactions[index] = toStoredTransaction({ ...transaction, amount: fromCents(toCents(transaction.amount)), tags: cleanTags(transaction.tags), updatedAt: Date.now() });
   saveState({ ...state, transactions });

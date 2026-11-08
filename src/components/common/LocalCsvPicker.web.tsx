@@ -1,9 +1,10 @@
+import { Colors } from '../../constants/theme';
 import React from 'react';
 import type { LocalCsvPickerProps } from './LocalCsvPicker';
 export function LocalCsvPicker({ onRead, onError }: LocalCsvPickerProps) {
-  return <label style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14, color: '#555' }}>
-    选择本机 CSV 文件
-    <input type="file" accept=".csv,text/csv" aria-label="选择 CSV 文件" style={{ maxWidth: '100%', fontSize: 16 }} onChange={async event => {
+  return <label data-local-picker="true" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: '0 14px', borderRadius: 8, background: Colors.primaryYellowLight, fontSize: 14, lineHeight: '22px', fontWeight: 500, color: Colors.textDark, cursor: 'pointer' }}>
+    <span>选择本机 CSV 文件</span>
+    <input type="file" accept=".csv,text/csv" aria-label="选择 CSV 文件" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', fontSize: 16 }} onChange={async event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';
       if (!file) return;
