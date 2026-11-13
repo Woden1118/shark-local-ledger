@@ -19,7 +19,6 @@ import { EntryContent, entryRemarkCandidates, recentEntryContents } from '../../
 import { EntryDraft, entryDraftSignature } from '../../utils/entryDraft';
 
 type EntryMode = 'categories' | 'recent' | 'templates';
-const PRIMARY_EXPENSE_IDS = ['exp_food', 'exp_shopping', 'exp_daily', 'exp_transport', 'exp_fun', 'exp_repay', 'exp_study', 'exp_snacks', 'exp_telecom', 'exp_clothes', 'exp_travel', 'exp_medical'];
 const MODES: { value: EntryMode; label: string }[] = [
   { value: 'categories', label: '分类' }, { value: 'recent', label: '最近' }, { value: 'templates', label: '常用' },
 ];
@@ -82,11 +81,11 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
   const currentCategories = useMemo(() => categories.filter(category => category.type === activeType)
     .sort((a, b) => a.sortOrder - b.sortOrder), [categories, activeType]);
   const primaryCategories = useMemo(() => {
-    const essentials = activeType === 'expense' ? PRIMARY_EXPENSE_IDS.flatMap(id => currentCategories.filter(category => category.id === id)) : currentCategories.slice(0, 12);
+    const essentials = currentCategories.slice(0, 12);
     const visible = essentials.length ? essentials : currentCategories.slice(0, 12);
     if (selectedCategory && !visible.some(category => category.id === selectedCategory.id)) return [...visible.slice(0, 11), selectedCategory];
     return visible;
-  }, [activeType, currentCategories, selectedCategory]);
+  }, [currentCategories, selectedCategory]);
   const currentTemplates = templates.filter(t => t.type === activeType && categories.some(category => category.id === t.categoryId));
   const recentEntries = useMemo(() => recentEntryContents(recentTransactions.filter(tx => categories.some(category => category.id === tx.categoryId)), activeType), [recentTransactions, activeType, categories]);
   const remarkCandidates = useMemo(() => entryRemarkCandidates(recentTransactions, templates, activeType, selectedCategory?.id || ''), [recentTransactions, templates, activeType, selectedCategory?.id]);
@@ -187,7 +186,7 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
                 <Ionicons name="chevron-up" size={20} color={Colors.textSecondary} />
               </TouchableOpacity>
             </View> : null}
-            {mode === 'categories' ? <CategoryGrid categories={expandedCategories ? currentCategories : primaryCategories} selectedCategoryId={selectedCategory?.id || ''}
+            {mode === 'categories' ? <CategoryGrid key={activeType} categories={expandedCategories ? currentCategories : primaryCategories} selectedCategoryId={selectedCategory?.id || ''}
               settingsLabel={expandedCategories ? '设置' : '更多'} settingsAccessibilityLabel={expandedCategories ? '分类列表设置' : '更多分类与常用'}
               settingsIcon={expandedCategories ? 'settings-outline' : 'ellipsis-horizontal'}
               onOpenSettings={expandedCategories ? openCategorySettings : expandCategories}

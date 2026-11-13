@@ -17,6 +17,7 @@ import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
 import { validateCategoryName } from '../utils/categoryManagement';
 import { billingRange, isLedgerDate, cleanTags, mergeLedgerSetting, parseArray, parsePreferences } from '../utils/advanced';
+import { applyCategoryOrder } from '../utils/categoryOrder';
 
 const STORAGE_KEY = 'shark-bookkeeping:web:v3';
 
@@ -182,6 +183,11 @@ export function deleteCategory(id: string): void {
   const key = 'ledger.deletedCategories';
   const deleted = [...new Set([...parseArray<string>(state.settings[key]?.value || ''), id])];
   saveState({ ...state, categories: state.categories.filter(item => item.id !== id), settings: { ...state.settings, [key]: { key, value: JSON.stringify(deleted), updatedAt: Date.now() } } });
+}
+
+export function saveCategoryOrder(type: TransactionType, orderedIds: string[]): void {
+  const state = readState();
+  saveState({ ...state, categories: applyCategoryOrder(state.categories, type, orderedIds) });
 }
 
 export function addTransaction(data: Omit<Transaction, 'id' | 'createdAt'>): Transaction {

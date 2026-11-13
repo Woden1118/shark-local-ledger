@@ -19,6 +19,7 @@ import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
 import { validateCategoryName } from '../utils/categoryManagement';
 import { billingRange, isLedgerDate, cleanTags, mergeLedgerSetting, parseArray, parsePreferences } from '../utils/advanced';
+import { applyCategoryOrder } from '../utils/categoryOrder';
 
 const DB_NAME = 'shark_bookkeeping.db';
 const DATABASE_VERSION = 4;
@@ -249,6 +250,18 @@ export function deleteCategory(id: string): void {
   getDatabase().withTransactionSync(() => {
     getDatabase().runSync('DELETE FROM categories WHERE id = ?;', [id]);
     setSetting('ledger.deletedCategories', JSON.stringify([...new Set([...parseArray<string>(getSetting('ledger.deletedCategories')), id])]));
+  });
+}
+
+export function saveCategoryOrder(type: TransactionType, orderedIds: string[]): void {
+  const db = getDatabase();
+  db.withTransactionSync(() => {
+    const reordered = applyCategoryOrder(getCategories(type), type, orderedIds);
+    for (const category of reordered) {
+      db.runSync('UPDATE categories SET sortOrder = ? WHERE id = ? AND type = ?;', [
+        category.sortOrder, category.id, type,
+      ]);
+    }
   });
 }
 

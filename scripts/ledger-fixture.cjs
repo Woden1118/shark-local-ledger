@@ -10,6 +10,7 @@ function fixture(platform) {
   const adapter = {
     execSync: sql => sqlite.exec(sql),
     runSync(sql, params = []) {
+      if (failWrites === 'categoryOrder' && sql.startsWith('UPDATE categories SET sortOrder') && params[0] === 2) throw new Error('Fixture category order write failure');
       if ((failWrites === true && (sql.startsWith('UPDATE templates') || sql.startsWith('DELETE FROM categories'))) || (failWrites === 'settings' && /INTO settings/.test(sql)) || (failWrites === 'transactions' && /INTO transactions|UPDATE transactions/.test(sql))) throw new Error('Fixture write failure');
       return sqlite.prepare(sql).run(...params);
     },

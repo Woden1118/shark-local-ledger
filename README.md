@@ -19,6 +19,7 @@
 ## 日常记账
 
 - 收入与支出分别管理分类，支持自定义名称、图标、颜色及排序。
+- 记账时长按分类图标即可拖动排序，松手自动保存；收入和支出顺序独立，进入“更多”可调整全部分类。
 - 金额使用内置数字键盘，可做加减计算；日期可通过滚轮选择，支持补记历史账单。
 - 备注与金额位于同一输入面板，备注框及快捷栏采用紧凑布局。
 - 快捷备注按收支类型和分类分别去重，最多保留最近使用的 **10 项**，可以左右滑动。该上限不影响历史账单的原始备注。
@@ -84,6 +85,7 @@ npm run typecheck
 npm run lint
 npm run test:ledger
 npm run test:categories
+node scripts/verify-category-order.cjs
 npm run test:advanced
 npm run build:pwa
 npm run verify:pwa

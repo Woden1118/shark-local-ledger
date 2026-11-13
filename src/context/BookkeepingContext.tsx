@@ -9,6 +9,7 @@ import {
   MonthlySummary,
   Category,
   TransactionTemplate,
+  TransactionType,
 } from '../types';
 import { localDateString } from '../utils/calendar';
 import * as db from '../database/db';
@@ -33,6 +34,7 @@ interface BookkeepingContextType {
   budget: number;
   updateBudget: (amount: number) => void;
   categories: Category[];
+  reorderCategories: (type: TransactionType, orderedIds: string[]) => void;
   templates: TransactionTemplate[];
   dataVersion: number;
   recentTransactions: Transaction[];
@@ -186,6 +188,19 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     triggerHaptic('selection');
   };
 
+  const reorderCategories = useCallback((type: TransactionType, orderedIds: string[]) => {
+    const current = db.getCategories(type);
+    const visibleIds = new Set(orderedIds);
+    if (visibleIds.size !== orderedIds.length || orderedIds.some(id => !current.some(category => category.id === id))) {
+      throw new Error('分类已发生变化，请重新调整顺序。');
+    }
+    // The compact grid shows only a subset. Preserve the slots of hidden categories.
+    let nextVisible = 0;
+    const completeOrder = current.map(category => visibleIds.has(category.id) ? orderedIds[nextVisible++] : category.id);
+    db.saveCategoryOrder(type, completeOrder);
+    setCategories(db.getCategories());
+  }, []);
+
   const updateBudget = (amount: number) => {
     const ymKey = `${currentYear}-${currentMonth.toString().padStart(2, '0')}`;
     db.setBudget(ymKey, amount);
@@ -285,6 +300,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
         budget,
         updateBudget,
         categories,
+        reorderCategories,
         templates,
         dataVersion,
         saveTemplateFromTransaction,
