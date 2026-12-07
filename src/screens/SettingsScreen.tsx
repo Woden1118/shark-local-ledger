@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { exportTextFile } from '../utils/exportTextFile';
 import { Colors, Typography, Layout, IconSizes } from '../constants/theme';
 import { useBookkeeping } from '../context/BookkeepingContext';
 import * as db from '../database/db';
+import { listCsvMonths, readCsvSnapshot } from '../database/csvArchive';
 import { BudgetModal } from '../components/home/BudgetModal';
 import { PwaSettingsPanel } from '../components/common/PwaSupport';
 import { CsvImportModal } from '../components/settings/CsvImportModal';
@@ -104,6 +105,7 @@ export const SettingsScreen: React.FC = () => {
               <SettingsRow title="恢复 JSON 备份" label="导入 JSON 备份" icon="cloud-upload-outline" onPress={() => setJsonVisible(true)} />
               <SettingsRow title="导入 CSV 账单" icon="document-attach-outline" onPress={() => setCsvVisible(true)} />
               <SettingsRow title="导出 CSV 表格" label="导出为 CSV 账单表格" icon="document-text-outline" onPress={handleExportCSV} />
+              <MonthlyCsvBackups />
             </View> : null}
             {Platform.OS === 'web' ? <>
               <SettingsRow title="安装与更新" icon="phone-portrait-outline" expanded={installOpen} onPress={() => setInstallOpen(value => !value)} />
@@ -154,6 +156,65 @@ export const SettingsScreen: React.FC = () => {
   );
 };
 
+function MonthlyCsvBackups() {
+  const [months, setMonths] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string>();
+  const [message, setMessage] = useState('正在读取备份…');
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const saved = await listCsvMonths();
+        if (active) {
+          setMonths(saved);
+          setMessage(saved.length ? '' : '暂无备份');
+        }
+      } catch {
+        if (active) setMessage('无法读取本机备份，请检查存储权限。');
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+
+  const index = Math.max(0, months.indexOf(selected ?? ''));
+  const month = months[index];
+  const download = async (kind: 'monthly' | 'full') => {
+    try {
+      const snapshot = await readCsvSnapshot(month);
+      if (!snapshot) throw new Error('备份文件不存在');
+      const title = kind === 'monthly' ? '下载月账单 CSV' : '下载全量 CSV';
+      const filename = kind === 'monthly' ? `ledger-${month}.csv` : `ledger-full-${month}.csv`;
+      await exportTextFile(snapshot[kind], filename, { mimeType: 'text/csv', uti: 'public.comma-separated-values-text', title });
+    } catch {
+      Alert.alert('下载失败', '无法读取或导出此月份的本机备份。');
+    }
+  };
+
+  return <View style={styles.monthlyBackup}>
+    <Text style={styles.templateName}>月度自动备份（CSV）</Text>
+    <Text style={styles.helper}>按设备时间，每月 1 日 00:00 离线保存上月账单和全量账单。错过时下次打开补做。备份保存在本机。</Text>
+    {message ? <Text style={styles.helper}>{message}</Text> : null}
+    {month ? <>
+      <View style={styles.backupMonth}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="更早的备份" disabled={index + 1 >= months.length}
+          style={styles.backupArrow} onPress={() => setSelected(months[index + 1])}>
+          <Ionicons name="chevron-back" size={IconSizes.control} color={index + 1 >= months.length ? Colors.textMuted : Colors.textDark} />
+        </TouchableOpacity>
+        <Text style={styles.templateName}>{month}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="更新的备份" disabled={index === 0}
+          style={styles.backupArrow} onPress={() => setSelected(months[index - 1])}>
+          <Ionicons name="chevron-forward" size={IconSizes.control} color={index === 0 ? Colors.textMuted : Colors.textDark} />
+        </TouchableOpacity>
+      </View>
+      <SettingsRow title="下载月账单 CSV" icon="document-text-outline" onPress={() => void download('monthly')} />
+      <SettingsRow title="下载全量 CSV" icon="download-outline" onPress={() => void download('full')} />
+    </> : null}
+  </View>;
+}
+
 function SettingsRow({ title, label, icon, onPress, expanded, value, danger = false }: {
   title: string; label?: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void;
   expanded?: boolean; value?: string; danger?: boolean;
@@ -181,6 +242,9 @@ const styles = StyleSheet.create({
   danger: { color: Colors.dangerRed },
   expanded: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 8, backgroundColor: Colors.cardHover },
   helper: { ...Typography.caption, color: Colors.textSecondary, paddingVertical: 6 },
+  monthlyBackup: { paddingTop: 14 },
+  backupMonth: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  backupArrow: { minWidth: Layout.touch, minHeight: Layout.touch, alignItems: 'center', justifyContent: 'center' },
   installPanel: { paddingTop: 14, backgroundColor: Colors.cardHover },
   templates: { paddingLeft: 14 },
   templateRow: { flexDirection: 'row', alignItems: 'center', minHeight: 58, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.borderLight },

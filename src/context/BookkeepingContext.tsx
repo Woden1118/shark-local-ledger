@@ -15,6 +15,7 @@ import { localDateString } from '../utils/calendar';
 import * as db from '../database/db';
 import { EntryContent, entrySignature } from '../utils/entryReuse';
 import { Alert } from '../components/common/AppDialog';
+import { startMonthlyCsvBackups } from '../utils/monthlyCsvBackup';
 
 interface BookkeepingContextType {
   lockRequested: number;
@@ -174,6 +175,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const listener = AppState.addEventListener('change', state => { if (state === 'active') runRecurring(); });
     return () => { clearTimeout(timer); clearInterval(interval); listener.remove(); };
   }, [runRecurring]);
+  useEffect(() => startMonthlyCsvBackups(() => setSaveFeedback('月度 CSV 备份保存失败，稍后重试')), []);
   const updatePreferences = (value: Partial<LedgerPreferences>) => { features.savePreferences(value); if (value.hideAmounts) setSaveFeedback(''); if (value.startDay !== undefined) { const [year, month] = billingMonthForDate(localDateString(), value.startDay); setCurrentYear(year); setCurrentMonth(month); } refreshData(); };
   const switchBook = (id: string) => {
     if (!features.getBooks().some(book => book.id === id)) return;

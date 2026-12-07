@@ -84,6 +84,7 @@ function initDatabase(db: SQLite.SQLiteDatabase) {
       'CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, amount REAL NOT NULL DEFAULT 0, amountCents INTEGER, type TEXT NOT NULL, categoryId TEXT NOT NULL, categoryName TEXT NOT NULL, categoryIcon TEXT NOT NULL, categoryColor TEXT NOT NULL, remark TEXT DEFAULT "", date TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER);',
       'CREATE TABLE IF NOT EXISTS budgets (yearMonth TEXT PRIMARY KEY, amount REAL NOT NULL DEFAULT 0, amountCents INTEGER);',
       'CREATE TABLE IF NOT EXISTS templates (id TEXT PRIMARY KEY, name TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, amountCents INTEGER, type TEXT NOT NULL, categoryId TEXT NOT NULL, categoryName TEXT NOT NULL, categoryIcon TEXT NOT NULL, categoryColor TEXT NOT NULL, remark TEXT DEFAULT "", createdAt INTEGER NOT NULL, updatedAt INTEGER);',
+      'CREATE TABLE IF NOT EXISTS csv_backups (month TEXT PRIMARY KEY, monthly TEXT NOT NULL, full TEXT NOT NULL);',
       'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updatedAt INTEGER NOT NULL);',
       'CREATE INDEX IF NOT EXISTS idx_trans_date ON transactions(date);',
       'CREATE INDEX IF NOT EXISTS idx_trans_type ON transactions(type);',

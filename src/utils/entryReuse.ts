@@ -22,16 +22,24 @@ export function recentEntryContents(transactions: Transaction[], type: Transacti
 /** Notes belong to a category and a transaction type; never mix categories. */
 export function entryRemarkCandidates(transactions: Transaction[], templates: TransactionTemplate[], type: TransactionType, categoryId: string): string[] {
   if (!categoryId) return [];
-  const seen = new Set<string>();
-  const entries = [...templates, ...transactions].filter(tx => tx.type === type && tx.categoryId === categoryId)
-    .sort((a, b) => b.createdAt - a.createdAt);
-  return entries.flatMap(tx => {
+  const notes = new Map<string, { note: string; uses: number; latestAt: number }>();
+  const collect = (tx: Transaction | TransactionTemplate, uses: number) => {
+    if (tx.type !== type || tx.categoryId !== categoryId) return;
     const note = tx.remark.trim();
+    if (!note) return;
     const key = note.toLocaleLowerCase();
-    if (!note || seen.has(key)) return [];
-    seen.add(key);
-    return [note];
-  }).slice(0, 10);
+    const previous = notes.get(key);
+    const latestAt = tx.createdAt;
+    notes.set(key, {
+      note: previous && previous.latestAt > latestAt ? previous.note : note,
+      uses: (previous?.uses ?? 0) + uses,
+      latestAt: Math.max(latestAt, previous?.latestAt ?? latestAt),
+    });
+  };
+  for (const tx of transactions) collect(tx, 1);
+  for (const template of templates) collect(template, 0);
+  return [...notes.values()].sort((a, b) => b.uses - a.uses || b.latestAt - a.latestAt)
+    .slice(0, 10).map(item => item.note);
 }
 
 export function matchRemarks(candidates: string[], query: string): string[] {

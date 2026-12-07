@@ -20,13 +20,13 @@ assert.equal(recentEntryContents(rows, 'expense').map(tx => tx.id).join(','), 't
 assert.equal(recentEntryContents(rows, 'income').length, 1);
 assert.equal(JSON.stringify(rows), snapshot, 'Reuse sorting must not mutate source records');
 const notes = entryRemarkCandidates(rows, [], 'expense', 'food');
-assert.equal(notes.join(','), '早餐,午餐', 'Notes must only come from the selected category');
+assert.equal(notes.join(','), '午餐,早餐', 'Notes must only come from the selected category');
 assert.equal(entryRemarkCandidates(rows, [], 'expense', 'taxi').join(','), '打车回家');
 assert.equal(entryRemarkCandidates(rows, [], 'expense', '').length, 0, 'No category means no note suggestions');
 assert.equal(entryRemarkCandidates(rows, [], 'expense', 'new').length, 0, 'New categories must not borrow notes');
 assert.equal(entryRemarkCandidates(rows, [], 'income', 'food').join(','), '工资', 'Type remains isolated even for the same category ID');
 assert.equal(entryRemarkCandidates(rows, [{ ...base, id: 'other-template', categoryId: 'taxi', remark: '模板打车', createdAt: 9 }], 'expense', 'food').join(','), notes.join(','), 'Templates from other categories must not leak');
-assert.equal(matchRemarks(notes, '餐').join(','), '早餐,午餐');
+assert.equal(matchRemarks(notes, '餐').join(','), '午餐,早餐');
 assert.equal(matchRemarks(notes, '午餐').length, 0, 'Do not suggest text already entered');
 assert.equal(matchRemarks(['Coffee', 'coffee shop'], 'COF').length, 2);
 assert.equal(entryRemarkCandidates(rows, [{...base, id:'blank', remark:'  ', createdAt:7}], 'expense', 'food').join(','), notes.join(','));
@@ -39,9 +39,9 @@ const templates = [
   { ...base, id: 'shared-note', categoryId: 'taxi', remark: '午餐', createdAt: 12 },
 ];
 const templateSnapshot = JSON.stringify(templates);
-assert.equal(entryRemarkCandidates(rows, templates, 'expense', 'food').join(','), '晚餐,午餐,早餐', 'Keep same-category templates and deduplicate notes by most recent use');
-assert.equal(entryRemarkCandidates(rows, templates, 'expense', 'taxi').join(','), '午餐,机场打车,打车回家', 'The same text can belong independently to more than one category');
-assert.equal(entryRemarkCandidates(rows, templates, 'income', 'food').join(','), '报销,工资');
+assert.equal(entryRemarkCandidates(rows, templates, 'expense', 'food').join(','), '午餐,早餐,晚餐', 'Frequent remarks outrank newer remarks and unused templates');
+assert.equal(entryRemarkCandidates(rows, templates, 'expense', 'taxi').join(','), '打车回家,午餐,机场打车', 'The same text can belong independently to more than one category');
+assert.equal(entryRemarkCandidates(rows, templates, 'income', 'food').join(','), '工资,报销');
 assert.equal(entryRemarkCandidates(rows, templates, 'expense', 'custom-food').join(','), '外卖', 'Categories with the same display name remain separate by ID');
 assert.equal(JSON.stringify(rows), snapshot);
 assert.equal(JSON.stringify(templates), templateSnapshot, 'Suggestions must not modify saved templates');

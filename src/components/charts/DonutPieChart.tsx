@@ -112,6 +112,11 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
   });
 
   const activeStat = selectedIdx >= 0 ? data[selectedIdx] : null;
+  const amountText = `¥${money(activeStat?.amount ?? totalAmount)}`;
+  // Leave padding inside the circle and fit all numeric characters on one line.
+  const maxAmountSize = activeStat ? Typography.body.fontSize : Typography.stat.fontSize;
+  const fontSize = Math.min(maxAmountSize, Math.floor((innerRadius * 2 - 16) / (amountText.length * 0.72)));
+  const amountStyle = { fontSize, lineHeight: Math.ceil(fontSize * 1.25) };
 
   const handleSlicePress = (idx: number) => {
     triggerHaptic('selection');
@@ -155,8 +160,8 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
               <Text style={styles.centerPercentage}>
                 {activeStat.percentage.toFixed(1)}%
               </Text>
-              <Text style={styles.centerAmount} numberOfLines={1}>
-                ¥{money(activeStat.amount)}
+              <Text style={[styles.centerAmount, amountStyle]} allowFontScaling={false}>
+                {amountText}
               </Text>
             </>
           ) : (
@@ -164,8 +169,8 @@ export const DonutPieChart: React.FC<DonutPieChartProps> = ({
               <Text style={styles.centerLabel}>
                 {type === 'expense' ? '总支出' : '总收入'}
               </Text>
-              <Text style={styles.centerTotalAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-                ¥{money(totalAmount)}
+              <Text style={[styles.centerTotalAmount, amountStyle]} allowFontScaling={false}>
+                {amountText}
               </Text>
               <Text style={styles.centerHint}>点击查看</Text>
             </>
