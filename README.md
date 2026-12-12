@@ -2,7 +2,7 @@
 
 面向手机的本地记账应用，支持收支记录、分类统计、多账本、预算和数据备份。当前主要使用方式是可安装到桌面的离线 PWA，无需注册账号。
 
-**在线使用与安装：** [Woden 记账本](https://shark-local-ledger.woden1118.chatgpt.site)
+**在线使用与安装：** [Woden 记账本](https://shark-local-ledger.pages.dev)
 
 ## 五栏布局
 
@@ -29,7 +29,7 @@
 
 ## iPhone 安装与更新
 
-1. 保持联网，用 **Safari** 打开[正式地址](https://shark-local-ledger.woden1118.chatgpt.site)。
+1. 保持联网，用 **Safari** 打开[正式地址](https://shark-local-ledger.pages.dev)。
 2. 选择 **分享 → 添加到主屏幕**；如果出现“作为网页 App 打开”，请开启后添加。
 3. 从桌面图标打开，进入 **我的 → 安装与更新**，等待显示 **已可离线使用**。
 4. 离线资源准备完成后，可断网重新打开应用、记账和查看图表。
@@ -38,7 +38,7 @@
 
 Safari 标签页与主屏幕应用的存储可能独立。建议添加到桌面后，再从桌面应用导入原账本并开始正式记录。
 
-若能联网打开页面但离线组件异常，可使用[修复入口](https://shark-local-ledger.woden1118.chatgpt.site/repair.html)重新准备组件；不要通过清理网站数据来排查，以免删除账本。
+若能联网打开页面但离线组件异常，可使用[修复入口](https://shark-local-ledger.pages.dev/repair)重新准备组件；不要通过清理网站数据来排查，以免删除账本。
 
 ## 数据保存与迁移
 
@@ -78,6 +78,12 @@ npm run preview:pwa
 
 自行托管时须部署 `dist/` 全部文件，将 `/charts`、`/books`、`/settings` 等页面请求回退到 `index.html`。`sw.js` 应返回 JavaScript 且避免长期缓存；构建包含 `_headers` 与 `_redirects` 配置。
 
+发布更新到当前 Cloudflare Pages 正式站点（自动构建、校验 PWA 并推送到 `main` 生产环境）：
+
+```bash
+npm run deploy
+```
+
 ## 验证
 
 ```bash
@@ -110,4 +116,4 @@ python scripts/verify-core-charts.py
 - 定时记账在应用打开时检查并补记，不会在应用关闭后持续后台执行。
 - 隐私锁用于限制界面访问，不会加密本地存储或导出的备份；恢复码应单独保管。
 - CSV 导入不支持 Excel 文件或任意编码，退款、撤销、未完成及无法判断收支的记录不会直接计入账本，导入前请核对预览。
-- 网站地址和内部兼容标识沿用原值，以保留已有安装与数据；产品显示名称为 **Woden 记账本**。
+- 正式地址已迁移至 Cloudflare Pages，内部兼容标识沿用原值；从旧地址迁移时请先通过 JSON 备份与恢复导入账本。产品显示名称为 **Woden 记账本**。

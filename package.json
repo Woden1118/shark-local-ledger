@@ -45,6 +45,7 @@
     "preview:pwa": "node scripts/serve-pwa.cjs",
     "verify:pwa": "node scripts/verify-pwa.cjs",
     "build": "npm run build:pwa",
+    "deploy": "npm run build:pwa && npm run verify:pwa && npx --yes wrangler pages deploy dist --project-name shark-local-ledger --branch main",
     "typecheck": "tsc --noEmit",
     "test:ledger": "node scripts/verify-ledger-features.cjs",
     "test:categories": "node scripts/verify-category-management.cjs",
