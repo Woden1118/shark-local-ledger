@@ -45,18 +45,13 @@ with sync_playwright() as p:
         digits('12')
         button('加号').click()
         note('尚未保存的草稿')
-        button('取消记账').click()
-        expect(page.get_by_text('这笔账还没有保存', exact=True)).to_be_visible()
-        button('继续填写').click()
-        expect(page.get_by_test_id('entry-amount')).to_have_text('12+')
-        expect(field('备注')).to_have_value('尚未保存的草稿')
         page.get_by_test_id('keypad-date-button').click()
         page.keyboard.press('Escape')
         expect(page.get_by_test_id('entry-amount')).to_be_visible()
         button('取消记账').click()
-        button('放弃记账').click()
+        expect(page.get_by_text('这笔账还没有保存', exact=True)).to_have_count(0)
         assert len(data()['transactions']) == 0
-        print('PASS browser: clean exit, unfinished draft protection, nested date back, explicit discard', flush=True)
+        print('PASS browser: clean exit, nested date back, direct cancel without confirmation', flush=True)
 
         new_entry()
         expect(page.get_by_role('tab', name='记账最近', exact=True)).to_have_count(0)
@@ -88,29 +83,20 @@ with sync_playwright() as p:
 
         row = button('账单 ' + long_note + ' 8.00 元')
         row.click()
-        detail = page.get_by_test_id('transaction-details-sheet')
-        expect(detail.get_by_text(long_note, exact=True)).to_be_visible()
-        expect(detail.get_by_text('#家庭', exact=True)).to_be_visible()
-        expect(detail.get_by_text('日常账本', exact=True)).to_be_visible()
+        expect(field('备注')).to_have_value(long_note)
         for width, height in [(320, 568), (844, 390), (390, 844)]:
             page.set_viewport_size({'width': width, 'height': height})
-            expect(button('编辑账单')).to_be_in_viewport(ratio=1)
+            expect(button('保存账单')).to_be_in_viewport(ratio=1)
             expect(button('删除这笔账单')).to_be_in_viewport(ratio=1)
-            expect(button('关闭账单详情')).to_be_in_viewport(ratio=1)
-            detail.get_by_text(long_note, exact=True).scroll_into_view_if_needed()
-            expect(detail.get_by_text(long_note, exact=True)).to_be_in_viewport(ratio=1)
+            expect(button('账单存为常用')).to_be_in_viewport(ratio=1)
+            expect(button('取消记账')).to_be_in_viewport(ratio=1)
         output = Path(__file__).resolve().parents[1] / '.expo'
         page.screenshot(path=str(output / 'verification-basic-detail.png'))
-        button('编辑账单').click()
-        expect(field('备注')).to_have_value(long_note)
         button('取消记账').click()
         expect(button('记一笔')).to_be_visible()
         row.click()
-        button('编辑账单').click()
         clear_amount()
         digits('9.56')
-        button('取消记账').click()
-        button('继续填写').click()
         button('保存账单').click()
         assert len(data()['transactions']) == 2
         edited_row = button('账单 ' + long_note + ' 9.56 元')
@@ -118,14 +104,13 @@ with sync_playwright() as p:
         button('账单存为常用').click()
         button('确定').click()
         assert len(data()['templates']) == 1
-        edited_row.click()
         button('删除这笔账单').click()
         button('删除').click()
         assert len(data()['transactions']) == 1
         button('撤销').click()
         assert len(data()['transactions']) == 2
         expect(edited_row).to_be_visible()
-        print('PASS browser: responsive full detail, clean/dirty edits, template, delete and undo', flush=True)
+        print('PASS browser: direct edit, responsive controls, template, delete and undo', flush=True)
 
         new_entry()
         category('餐饮')
@@ -147,7 +132,6 @@ with sync_playwright() as p:
         button('保存账单').click()
         assert len(data()['transactions']) == 3
         button('账单 写入失败重试 25.00 元').click()
-        button('编辑账单').click()
         other_page = context.new_page()
         other_page.goto(BASE)
         other_page.get_by_role('tab', name='我的', exact=True).wait_for()
@@ -162,7 +146,6 @@ with sync_playwright() as p:
         expect(page.get_by_text('这笔账单已被删除，请返回明细后重新记账。', exact=True)).to_be_visible()
         assert len(data()['transactions']) == 2
         button('取消记账').click()
-        button('放弃修改').click()
         page.reload()
         expect(edited_row).to_be_visible()
         assert len(data()['transactions']) == 2

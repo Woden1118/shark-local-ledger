@@ -21,6 +21,7 @@ interface SharkKeypadProps {
   date: string;
   onOpenDatePicker: () => void;
   onSave: (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean) => boolean;
+  onSaveAsTemplateNow?: (amount: number, remark: string) => void;
   categoryName?: string;
   remarkCandidates?: string[];
   onRemarkEditingChange?: (editing: boolean) => void;
@@ -33,7 +34,7 @@ interface SharkKeypadProps {
 
 export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   tagsText = '', onTagsChange, initialAmount, initialRemark = '', remark: controlledRemark, onRemarkChange,
-  date, onOpenDatePicker, onSave, categoryName = '', remarkCandidates = [], onDraftChange, onRemarkEditingChange,
+  date, onOpenDatePicker, onSave, onSaveAsTemplateNow, categoryName = '', remarkCandidates = [], onDraftChange, onRemarkEditingChange,
   isEditing = false, notice = '', saveError = '', children,
 }) => {
   const { triggerHaptic, preferences = DEFAULT_PREFERENCES } = useBookkeeping();
@@ -86,6 +87,13 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
       setExpression('0'); setRemark(''); onTagsChange?.(''); setSaveAsTemplate(false); setMoreOptions(false);
     }
   };
+  const handleSaveTemplate = () => {
+    if (result.cents === null || result.cents <= 0) {
+      setAmountError(result.error || '请输入大于 0 的金额'); triggerHaptic('warning'); return;
+    }
+    setAmountError(''); finishRemark();
+    onSaveAsTemplateNow?.(result.cents / 100, remark.trim());
+  };
   const openDatePicker = () => { finishRemark(); triggerHaptic('selection'); onOpenDatePicker(); };
   const suggestions = remarkCandidates.slice(0, 10);
   const keyRows = [['7', '8', '9', '日期'], ['4', '5', '6', '+'], ['1', '2', '3', '-'], ['.', '0', '⌫', '完成']];
@@ -100,9 +108,9 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
         {moreOptions ? <ScrollView style={styles.notes} keyboardShouldPersistTaps="handled">
           {moreOptions ? <View style={styles.extraOptions}>
             <FormInput ref={tagInput} compact value={tagsText} onChangeText={onTagsChange} placeholder="标签，用空格分隔" accessibilityLabel="记账标签" maxLength={160} onSubmitEditing={finishRemark} />
-            <TouchableOpacity style={styles.optionRow} accessibilityRole="checkbox" accessibilityLabel="存为常用" accessibilityState={{ checked: saveAsTemplate }} onPress={() => setSaveAsTemplate(value => !value)}>
+            {!(isEditing && onSaveAsTemplateNow) ? <TouchableOpacity style={styles.optionRow} accessibilityRole="checkbox" accessibilityLabel="存为常用" accessibilityState={{ checked: saveAsTemplate }} onPress={() => setSaveAsTemplate(value => !value)}>
               <Ionicons name={saveAsTemplate ? 'checkbox' : 'square-outline'} size={20} color={Colors.textSecondary} /><Text style={styles.optionText}>存为常用</Text>
-            </TouchableOpacity>
+            </TouchableOpacity> : null}
             {!isEditing ? <TouchableOpacity style={styles.optionRow} onPress={() => handleSave(true)} accessibilityRole="button" accessibilityLabel="保存并继续记账"><Text style={styles.optionText}>保存这一笔，继续记账</Text><Ionicons name="arrow-forward" size={18} color={Colors.textSecondary} /></TouchableOpacity> : null}
           </View> : null}
         </ScrollView> : null}
@@ -113,6 +121,11 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
             onPress={() => setMoreOptions(value => !value)} accessibilityRole="button" accessibilityLabel="更多记账选项" aria-expanded={moreOptions} accessibilityState={{ expanded: moreOptions }}>
             <Ionicons name={moreOptions ? 'chevron-up' : 'ellipsis-horizontal'} size={20} color={Colors.textSecondary} />
           </TouchableOpacity>
+          {isEditing && onSaveAsTemplateNow ? <TouchableOpacity style={[styles.templateButton, remarkEditing && styles.hiddenMore]} disabled={remarkEditing} aria-hidden={remarkEditing}
+            onPress={handleSaveTemplate} accessibilityRole="button" accessibilityLabel="账单存为常用">
+            <Ionicons name="star-outline" size={16} color={Colors.textRegular} />
+            <Text style={styles.templateButtonText}>存为常用</Text>
+          </TouchableOpacity> : null}
           <TouchableOpacity style={styles.amountTouch} activeOpacity={1} onPress={finishRemark} accessibilityRole="button" accessibilityLabel="填写金额">
           <Text testID="entry-amount" accessibilityLabel={`记账金额 ${expression}`} style={[styles.amount, compact && styles.compactAmountText]} numberOfLines={1} adjustsFontSizeToFit>{expression === '0' ? '0.00' : expression}</Text>
           </TouchableOpacity>
@@ -168,6 +181,8 @@ const styles = StyleSheet.create({
   amountRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   amountTouch: { flex: 1, minWidth: 0 },
   moreButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
+  templateButton: { minHeight: 36, paddingHorizontal: 8, borderRadius: 6, backgroundColor: Colors.background, flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 6 },
+  templateButtonText: { ...Typography.caption, color: Colors.textRegular },
   hiddenMore: { opacity: 0 },
   amount: { ...Typography.amount, color: Colors.textDark, textAlign: 'right' },
   compactAmountText: { fontSize: 28, lineHeight: 36 },

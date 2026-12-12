@@ -316,7 +316,7 @@ assert.equal(context.isAddModalVisible, false, 'The empty draft after save-and-c
 assert.equal(dialogs.length, dialogsBeforeCleanExit);
 console.log('PASS: isolated category/type note drafts, category settings/back navigation, preserved amount/date, and save-and-continue');
 
-// Cancel/back protects unfinished entries, while untouched forms close directly.
+// Cancel/back closes directly without confirmation, while nested pickers close first.
 const freshEntry = (editing = null) => {
   context.editingTransaction = editing;
   context.isAddModalVisible = true;
@@ -324,52 +324,29 @@ const freshEntry = (editing = null) => {
   renderEntry();
 };
 const closeEntry = () => find(modal, node => node.props.accessibilityLabel === '取消记账').props.onPress();
-const dialogAction = label => {
-  const button = dialogs.at(-1)?.buttons.find(item => item.text === label);
-  assert.ok(button, `Missing confirmation action: ${label}`);
-  button.onPress();
-};
 freshEntry(); closeEntry();
 assert.equal(context.isAddModalVisible, false);
 assert.equal(dialogs.length, 0, 'Blank entries close without a discard prompt');
 freshEntry(original); closeEntry();
 assert.equal(context.isAddModalVisible, false);
-assert.equal(dialogs.length, 0, 'Opening an existing entry without changes does not create a dirty draft');
+assert.equal(dialogs.length, 0, 'Opening an existing entry without changes closes directly');
 
 freshEntry(); press('数字 3'); press('加号');
-modal.props.onRequestClose();
-assert.equal(context.isAddModalVisible, true);
-assert.equal(dialogs.at(-1).title, '这笔账还没有保存');
-modal.props.onRequestClose();
-assert.equal(dialogs.length, 1, 'Repeated back presses must not queue duplicate confirmation dialogs');
-dialogAction('继续填写'); renderEntry();
-assert.equal(find(keypad, node => node.props.testID === 'entry-amount').children[0], '3+');
 press(`键盘选择日期 ${keypadElement.props.date}`);
 modal.props.onRequestClose(); renderEntry();
-assert.equal(dialogs.length, 1, 'Back dismisses a nested date picker before attempting to close the draft');
+assert.equal(dialogs.length, 0, 'Back dismisses a nested date picker before closing the entry');
 assert.equal(context.isAddModalVisible, true);
 assert.ok(!nodes(modal).some(node => node.type?.name === 'TransactionDatePicker'));
-closeEntry();
-assert.equal(dialogs.length, 2, 'Continuing to fill in restores the next cancel confirmation');
-dialogAction('放弃记账');
-assert.equal(context.isAddModalVisible, false);
-
-freshEntry();
-selectCategory(context.categories[0]);
-find(keypad, node => node.props.accessibilityLabel === '备注').props.onChangeText('切换分类后也要保留'); renderEntry();
-selectCategory(transportCategory);
-assert.equal(remarkValue(), '');
-closeEntry();
-assert.equal(context.isAddModalVisible, true, 'Notes in a different category must also be protected');
-dialogAction('继续填写'); renderEntry();
-selectCategory(context.categories[0]);
-assert.equal(remarkValue(), '切换分类后也要保留');
+modal.props.onRequestClose();
+assert.equal(context.isAddModalVisible, false, 'Dirty entries close directly without confirmation');
+assert.equal(dialogs.length, 0);
 
 freshEntry(original);
+selectCategory(transportCategory);
+assert.equal(remarkValue(), original.remark, 'Switching category while editing preserves the original remark');
 press('删除一位'); closeEntry();
-assert.equal(dialogs.at(-1).title, '放弃本次修改？');
-dialogAction('放弃修改');
-assert.equal(context.isAddModalVisible, false);
+assert.equal(context.isAddModalVisible, false, 'Canceling edits closes directly without confirmation');
+assert.equal(dialogs.length, 0);
 assert.equal(JSON.stringify(original), snapshot, 'Discarding an edit never mutates its stored transaction');
 
 freshEntry();

@@ -98,7 +98,6 @@ with sync_playwright() as p:
         expect(field('搜索账单')).to_have_count(0)
         expect(button('账单 猫粮 35.00 元')).to_be_visible()
         button('账单 早餐 0.30 元').click()
-        button('编辑账单').click()
         clear_amount()
         amount('12')
         button('保存账单').click()

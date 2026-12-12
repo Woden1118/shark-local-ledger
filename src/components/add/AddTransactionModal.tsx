@@ -1,5 +1,5 @@
 import { useEntryDimensions } from '../../hooks/useEntryDimensions';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,7 +16,6 @@ import { CategorySettings } from '../settings/CategorySettings';
 import { localDateString } from '../../utils/calendar';
 import { billingMonthForDate, cleanTags, DEFAULT_PREFERENCES } from '../../utils/advanced';
 import { EntryContent, entryRemarkCandidates, recentEntryContents } from '../../utils/entryReuse';
-import { EntryDraft, entryDraftSignature } from '../../utils/entryDraft';
 
 type EntryMode = 'categories' | 'recent' | 'templates';
 const MODES: { value: EntryMode; label: string }[] = [
@@ -27,35 +26,28 @@ function categoryFor(entry: EntryContent): Category {
 }
 
 export function AddTransactionModal() {
-  const { isAddModalVisible, closeAddModal, editingTransaction } = useBookkeeping();
-  const dirty = useRef(false);
-  const confirmingClose = useRef(false);
+  const { isAddModalVisible, closeAddModal } = useBookkeeping();
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [categorySettingsOpen, setCategorySettingsOpen] = useState(false);
-  const close = () => { dirty.current = false; confirmingClose.current = false; setDatePickerOpen(false); setCategorySettingsOpen(false); closeAddModal(); };
-  const requestClose = () => {
-    if (!dirty.current) { close(); return; }
-    if (confirmingClose.current) return;
-    confirmingClose.current = true;
+  const close = () => {
     Keyboard.dismiss();
-    Alert.alert(editingTransaction ? '放弃本次修改？' : '这笔账还没有保存', '退出后，本次填写的内容不会保留。', [
-      { text: '继续填写', style: 'cancel', onPress: () => { confirmingClose.current = false; } },
-      { text: editingTransaction ? '放弃修改' : '放弃记账', style: 'destructive', onPress: close },
-    ]);
+    setDatePickerOpen(false);
+    setCategorySettingsOpen(false);
+    closeAddModal();
   };
-  return <Modal visible={isAddModalVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={categorySettingsOpen ? () => setCategorySettingsOpen(false) : datePickerOpen ? () => setDatePickerOpen(false) : requestClose}>
-    {isAddModalVisible ? <TransactionEntryForm onClose={requestClose} onSavedClose={close} onDirtyChange={value => { dirty.current = value; }} datePickerOpen={datePickerOpen} onDatePickerChange={setDatePickerOpen}
+  return <Modal visible={isAddModalVisible} animationType="slide" presentationStyle="fullScreen" onRequestClose={categorySettingsOpen ? () => setCategorySettingsOpen(false) : datePickerOpen ? () => setDatePickerOpen(false) : close}>
+    {isAddModalVisible ? <TransactionEntryForm onClose={close} onSavedClose={close} datePickerOpen={datePickerOpen} onDatePickerChange={setDatePickerOpen}
       categorySettingsOpen={categorySettingsOpen} onCategorySettingsChange={setCategorySettingsOpen} /> : null}
   </Modal>;
 }
 
 // Mount a new form for each entry, so refreshes and viewport changes never reset a draft.
-export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, datePickerOpen, onDatePickerChange, categorySettingsOpen, onCategorySettingsChange }: {
+export function TransactionEntryForm({ onClose, onSavedClose, datePickerOpen, onDatePickerChange, categorySettingsOpen, onCategorySettingsChange }: {
   onClose: () => void; datePickerOpen: boolean; onDatePickerChange: (open: boolean) => void;
-  onSavedClose: () => void; onDirtyChange: (dirty: boolean) => void;
+  onSavedClose: () => void;
   categorySettingsOpen: boolean; onCategorySettingsChange: (open: boolean) => void;
 }) {
-  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, triggerHaptic, setCurrentYearMonth, draftDate = '', preferences = DEFAULT_PREFERENCES, activeBookId = 'default' } = useBookkeeping();
+  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, removeTransaction, undoRemoveTransaction, triggerHaptic, setCurrentYearMonth, draftDate = '', preferences = DEFAULT_PREFERENCES, activeBookId = 'default', money = (amount: number) => amount.toFixed(2) } = useBookkeeping();
   const { height } = useEntryDimensions();
   const [activeType, setActiveType] = useState<TransactionType>(editingTransaction?.type || 'expense');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(() => editingTransaction
@@ -68,14 +60,9 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
   const [mode, setMode] = useState<EntryMode>('categories');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [prefill, setPrefill] = useState({ revision: 0, amount: editingTransaction?.amount, remark: editingTransaction?.remark || '' });
-  const [remarkDrafts, setRemarkDrafts] = useState<Record<string, string>>(() => editingTransaction
-    ? { [`${editingTransaction.type}:${editingTransaction.categoryId}`]: editingTransaction.remark } : {});
-  const [keypadDraft, setKeypadDraft] = useState({ expression: editingTransaction?.amount.toString() || '0', saveAsTemplate: false });
-  const draft: EntryDraft = { ...keypadDraft, type: activeType, categoryId: selectedCategory?.id || '', date: entryDate, tagsText, remarks: remarkDrafts };
-  const [savedSignature, setSavedSignature] = useState(() => entryDraftSignature(draft));
-  const dirty = entryDraftSignature(draft) !== savedSignature;
-  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
-  const remarkKey = `${activeType}:${selectedCategory?.id || ''}`;
+  const [remarkDrafts, setRemarkDrafts] = useState<Record<string, string>>((): Record<string, string> => editingTransaction
+    ? { editing: editingTransaction.remark } : {});
+  const remarkKey = editingTransaction ? 'editing' : `${activeType}:${selectedCategory?.id || ''}`;
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState('');
   const currentCategories = useMemo(() => categories.filter(category => category.type === activeType)
@@ -97,7 +84,7 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
     setMode('categories');
     setSelectedCategory(categories.find(c => c.id === entry.categoryId) || categoryFor(entry));
     setActiveType(entry.type);
-    setRemarkDrafts(previous => ({ ...previous, [`${entry.type}:${entry.categoryId}`]: entry.remark }));
+    setRemarkDrafts(previous => ({ ...previous, [editingTransaction ? 'editing' : `${entry.type}:${entry.categoryId}`]: entry.remark }));
     setPrefill(previous => ({ revision: previous.revision + 1, amount: entry.amount, remark: entry.remark }));
     setNotice('已带入内容，可修改后保存');
     setSaveError('');
@@ -120,6 +107,36 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
   const selectCategory = useCallback((category: Category) => {
     setSelectedCategory(category); setSelectedId(null); setNotice(''); setSaveError(''); setExpandedCategories(false);
   }, []);
+  const handleDelete = () => {
+    if (!editingTransaction) return;
+    Keyboard.dismiss();
+    Alert.alert('确认删除', `删除“${editingTransaction.remark || editingTransaction.categoryName}” ¥${money(editingTransaction.amount)}？`, [
+      { text: '取消', style: 'cancel' },
+      { text: '删除', style: 'destructive', onPress: () => {
+        try {
+          removeTransaction(editingTransaction.id);
+          onSavedClose();
+          Alert.alert('已删除', '这笔账单已删除，可以撤销。', [
+            { text: '知道了', style: 'cancel' },
+            { text: '撤销', onPress: undoRemoveTransaction },
+          ]);
+        } catch {
+          Alert.alert('删除失败', '账单未能删除，请重试。');
+        }
+      } },
+    ]);
+  };
+  const handleSaveAsTemplateNow = (amount: number, remark: string) => {
+    if (!selectedCategory) { setSaveError('请先选择一个分类'); return; }
+    setSaveError('');
+    const content: EntryContent = { amount, remark, type: activeType, categoryId: selectedCategory.id, categoryName: selectedCategory.name, categoryIcon: selectedCategory.icon, categoryColor: selectedCategory.color, tags: cleanTags(tagsText), bookId: editingTransaction?.bookId || activeBookId };
+    try {
+      saveTemplateFromTransaction(content);
+      Alert.alert('已保存', '以后可以从记账面板的“常用”快速复用。');
+    } catch {
+      Alert.alert('保存失败', '常用模板未能保存，请重试。');
+    }
+  };
   const handleSave = (amount: number, remark: string, date: string, asTemplate: boolean, continueEntry: boolean): boolean => {
     if (!selectedCategory) { setSaveError('请先选择一个分类'); return false; }
     setSaveError('');
@@ -144,10 +161,9 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
       setExpandedCategories(false);
       setSelectedId(null);
       setMode('categories');
-      setSavedSignature(entryDraftSignature({ ...draft, expression: '0', remarks: {}, tagsText: '', saveAsTemplate: false }));
       setNotice(templateFailed ? '账单已保存，常用内容保存失败' : '已保存一笔，继续输入下一笔');
     } else onSavedClose();
-    if (templateFailed && !continueEntry) Alert.alert('账单已保存', '本次未能存为常用，可稍后在账单详情中重试。');
+    if (templateFailed && !continueEntry) Alert.alert('账单已保存', '本次未能存为常用，可稍后重新打开这笔账单重试。');
     return true;
   };
 
@@ -156,6 +172,7 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
       <View style={{ backgroundColor: preferences.accent }}>
       <SafeAreaView edges={['top']}>
       <View style={[styles.topHeader, { backgroundColor: preferences.accent }, height < 650 && { minHeight: 50, paddingVertical: 3 }]}>
+        {editingTransaction ? <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete} accessibilityRole="button" accessibilityLabel="删除这笔账单"><Text style={styles.deleteText}>删除</Text></TouchableOpacity> : null}
         <View style={styles.segmentContainer}>
           {(['expense', 'income'] as const).map(type => <TouchableOpacity key={type} style={[styles.segmentTab, activeType === type && styles.segmentActive]}
             onPress={() => handleTypeChange(type)} accessibilityRole="tab" aria-selected={activeType === type} accessibilityState={{ selected: activeType === type }} accessibilityLabel={type === 'expense' ? '支出' : '收入'}>
@@ -169,12 +186,13 @@ export function TransactionEntryForm({ onClose, onSavedClose, onDirtyChange, dat
       </View>
       <SafeAreaView edges={Platform.OS === 'web' ? [] : ['bottom']} style={[styles.content, { backgroundColor: '#FFFFFF' }]}>
         <SharkKeypad key={prefill.revision} initialAmount={prefill.amount} initialRemark={prefill.remark}
-          onDraftChange={setKeypadDraft} onRemarkEditingChange={setRemarkEditing}
+          onRemarkEditingChange={setRemarkEditing}
           remark={remarkDrafts[remarkKey] || ''} onRemarkChange={remark => setRemarkDrafts(previous => ({ ...previous, [remarkKey]: remark }))}
           tagsText={tagsText} onTagsChange={setTagsText}
           categoryName={selectedCategory?.name || '请选择分类'} remarkCandidates={remarkCandidates}
           isEditing={!!editingTransaction} date={entryDate} notice={notice} saveError={saveError}
-          onOpenDatePicker={() => onDatePickerChange(true)} onSave={handleSave}>
+          onOpenDatePicker={() => onDatePickerChange(true)} onSave={handleSave}
+          onSaveAsTemplateNow={editingTransaction ? handleSaveAsTemplateNow : undefined}>
           <View style={styles.selector}>
             {expandedCategories ? <View style={styles.modeRow}>
               {MODES.map(item => <TouchableOpacity key={item.value} style={[styles.modeButton, mode === item.value && styles.modeActive]}
@@ -212,6 +230,7 @@ const styles = StyleSheet.create({
   segmentTab: { minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
   segmentActive: { borderBottomColor: Colors.textDark },
   segmentText: { fontSize: 18, fontWeight: '400', color: Colors.textDark }, segmentTextActive: { fontWeight: '500' },
+  deleteBtn: { position: 'absolute', left: 14, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, deleteText: { fontSize: 14, color: Colors.textDark },
   cancelBtn: { position: 'absolute', right: 14, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, cancelText: { fontSize: 14, color: Colors.textDark },
   hidden: { display: 'none' }, selector: { flex: 1, minHeight: 0, backgroundColor: '#FFFFFF' },
   modeRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#F2F2F2' },

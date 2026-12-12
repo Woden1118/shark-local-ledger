@@ -35,20 +35,18 @@ with sync_playwright() as p:
         row = button('账单 ' + note + ' 12.34 元')
         expect(row.get_by_text('餐饮', exact=True)).to_be_visible()
         row.click()
-        expect(page.get_by_test_id('transaction-detail-amount')).to_have_text('−¥12.34')
-        expect(page.get_by_test_id('transaction-details-sheet').get_by_text(note, exact=True)).to_be_visible()
+        expect(page.get_by_test_id('entry-amount')).to_have_text('12.34')
+        expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value(note)
         for width, height in [(320, 568), (844, 390)]:
             page.set_viewport_size({'width': width, 'height': height})
-            for name in ['关闭账单详情', '编辑账单', '账单存为常用', '删除这笔账单']:
+            for name in ['取消记账', '保存账单', '账单存为常用', '删除这笔账单']:
                 expect(button(name)).to_be_in_viewport(ratio=1)
         button('账单存为常用').click()
         button('确定').click()
         assert len(data()['templates']) == 1
-        row.click()
         button('删除这笔账单').click()
         button('取消').click()
         assert len(data()['transactions']) == 1
-        row.click()
         button('删除这笔账单').click()
         button('删除').click()
         assert len(data()['transactions']) == 0
@@ -56,7 +54,7 @@ with sync_playwright() as p:
         assert len(data()['transactions']) == 1
         page.reload()
         expect(row).to_be_visible()
-        print('PASS: full detail, category subtitle, narrow/landscape actions, template, delete/cancel/undo/reload', flush=True)
+        print('PASS: direct edit, category subtitle, narrow/landscape actions, template, delete/cancel/undo/reload', flush=True)
 
         page.set_viewport_size({'width': 390, 'height': 844})
         snapshot = data()
@@ -104,10 +102,9 @@ with sync_playwright() as p:
         snapshot = data()
         snapshot['settings']['ledger.preferences'] = {'value': '{"hideAmounts":true}', 'updatedAt': 1}
         seed(snapshot)
-        button('账单 分页账单204 •••• 元').click()
-        expect(page.get_by_test_id('transaction-detail-amount')).to_have_text('−¥••••')
+        expect(button('账单 分页账单204 •••• 元')).to_be_visible()
         assert not errors, errors
-        print('PASS: hidden detail amounts and no browser runtime errors', flush=True)
+        print('PASS: hidden amounts on list and no browser runtime errors', flush=True)
     except Exception:
         page.screenshot(path='/tmp/shark-core-details-failure.png', full_page=True)
         raise

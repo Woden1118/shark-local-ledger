@@ -44,7 +44,6 @@ def run():
 
         def edit_row(name):
             button(name).click()
-            button('编辑账单').click()
 
         try:
             page.goto(BASE)
@@ -55,16 +54,10 @@ def run():
             amount('12.34')
             note('临时草稿')
             button('取消记账').click()
-            expect(page.get_by_role('heading', name='这笔账还没有保存', exact=True)).to_be_visible()
-            button('继续填写').click()
-            expect(page.get_by_test_id('entry-amount')).to_have_text('12.34')
-            expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('临时草稿')
-            assert records() == [], 'Continuing a draft must not create a transaction'
-            button('取消记账').click()
-            button('放弃记账').click()
             expect(button('取消记账')).to_be_hidden()
-            assert records() == [], 'Discarding a draft must not create a transaction'
-            print('PASS browser: cancel confirmation preserves draft; discard writes nothing', flush=True)
+            expect(page.get_by_role('heading', name='这笔账还没有保存', exact=True)).to_be_hidden()
+            assert records() == [], 'Canceling a draft must close directly and write nothing'
+            print('PASS browser: cancel closes directly without confirmation and writes nothing', flush=True)
 
             new_entry()
             button('保存账单').click()
@@ -96,20 +89,26 @@ def run():
             assert len(records()) == 1
 
             edit_row('账单 核心账单 8.00 元')
+            button('分类 交通').click()
+            expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('核心账单')
+            clear_amount()
+            amount('42.5')
+            button('取消记账').click()
+            expect(button('取消记账')).to_be_hidden()
+            expect(page.get_by_role('heading', name='放弃本次修改？', exact=True)).to_be_hidden()
+            assert records()[0]['amountCents'] == 800, 'Canceling edits must not mutate the stored transaction'
+
+            edit_row('账单 核心账单 8.00 元')
+            button('分类 交通').click()
+            expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('核心账单')
             clear_amount()
             amount('42.5')
             note('修改后账单')
-            button('取消记账').click()
-            expect(page.get_by_role('heading', name='放弃本次修改？', exact=True)).to_be_visible()
-            button('继续填写').click()
-            expect(page.get_by_test_id('entry-amount')).to_have_text('42.5')
-            expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('修改后账单')
-            assert records()[0]['amountCents'] == 800, 'Pending edits must not mutate the stored transaction'
             button('保存账单').click()
             expect(button('账单 修改后账单 42.50 元')).to_be_visible()
             saved = records()
             assert len(saved) == 1 and saved[0]['id'] == original_id and saved[0]['amountCents'] == 4250
-            print('PASS browser: unchanged edit closes directly; changed edit prompts and updates same record', flush=True)
+            print('PASS browser: direct edit switches category while keeping remark, cancel closes directly, save updates same record', flush=True)
 
             new_entry()
             amount('7.6')
@@ -127,8 +126,6 @@ def run():
             expect(page.get_by_test_id('entry-amount')).to_have_text('7.6')
             expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('保存失败重试')
             assert len(records()) == 1
-            button('取消记账').click()
-            button('继续填写').click()
             page.evaluate('window.restoreEntryTestStorage()')
             button('保存账单').click()
             expect(button('账单 保存失败重试 7.60 元')).to_be_visible()

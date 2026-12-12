@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Transaction } from '../../types';
 import { Colors, Typography, Layout, IconSizes } from '../../constants/theme';
 import { SwipeableRow } from './SwipeableRow';
-import { TransactionDetailsModal } from './TransactionDetailsModal';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 
 interface TransactionItemProps {
@@ -24,10 +23,8 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
     openAddModal,
     removeTransaction,
     undoRemoveTransaction,
-    saveTemplateFromTransaction,
-    triggerHaptic, money,
+    money,
   } = useBookkeeping();
-  const [detailOpen, setDetailOpen] = useState(false);
 
   const handleDelete = () => {
     onOpenChange(false);
@@ -48,8 +45,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
   };
   const handlePress = () => {
     onOpenChange(false);
-    triggerHaptic('impact');
-    setDetailOpen(true);
+    openAddModal(transaction);
   };
 
   const isExpense = transaction.type === 'expense';
@@ -58,7 +54,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
     : `+${money(transaction.amount)}`;
 
   return (
-    <><SwipeableRow open={open} onOpenChange={onOpenChange} actions={<>
+    <SwipeableRow open={open} onOpenChange={onOpenChange} actions={<>
       <TouchableOpacity style={[styles.swipeAction, styles.deleteAction]} onPress={handleDelete} accessibilityRole="button" accessibilityLabel={`删除账单 ${transaction.remark || transaction.categoryName}`}>
         <Ionicons name="trash-outline" size={IconSizes.control} color={Colors.cardBackground} /><Text style={[styles.actionText, { color: Colors.cardBackground }]}>删除</Text>
       </TouchableOpacity>
@@ -68,7 +64,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
       activeOpacity={0.65}
       onPress={handlePress}
       accessibilityRole="button"
-      accessibilityHint="左滑可删除，点按查看全部操作"
+      accessibilityHint="左滑可删除，点按编辑账单"
       accessibilityLabel={`账单 ${transaction.remark || transaction.categoryName} ${money(transaction.amount)} 元`}
     >
       {/* Icon Circle */}
@@ -107,17 +103,6 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
       </Text>
     </TouchableOpacity>
     </SwipeableRow>
-    {detailOpen ? <TransactionDetailsModal transaction={transaction}
-      onClose={() => setDetailOpen(false)}
-      onEdit={() => { setDetailOpen(false); openAddModal(transaction); }}
-      onDelete={() => { setDetailOpen(false); handleDelete(); }}
-      onSaveTemplate={() => {
-        setDetailOpen(false);
-        try {
-          saveTemplateFromTransaction(transaction);
-          Alert.alert('已保存', '以后可以从记账面板的“常用”快速复用。');
-        } catch { Alert.alert('保存失败', '常用模板未能保存，请重试。'); }
-      }} /> : null}</>
   );
 };
 
