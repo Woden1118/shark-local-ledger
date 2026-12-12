@@ -80,11 +80,7 @@ npm run preview:pwa
 
 自行托管时须部署 `dist/` 全部文件，将 `/charts`、`/books`、`/settings` 等页面请求回退到 `index.html`。`sw.js` 应返回 JavaScript 且避免长期缓存；构建包含 `_headers` 与 `_redirects` 配置。
 
-发布更新到当前 Cloudflare Pages 正式站点（自动构建、校验 PWA 并推送到 `main` 生产环境）：
-
-```bash
-npm run deploy
-```
+正式站点已通过 Cloudflare Pages 绑定 GitHub 仓库 `main` 分支（构建命令 `npm run build:pwa && npm run verify:pwa`，输出目录 `dist`，环境变量 `NODE_VERSION=24`）。推送代码到 `main` 后约 1 分钟自动构建上线；如改用手工 Direct Upload 托管，也可运行 `npm run deploy`。
 
 ## 验证
 
