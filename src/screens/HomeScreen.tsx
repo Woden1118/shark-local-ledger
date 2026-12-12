@@ -19,7 +19,7 @@ import { FormInput } from '../components/common/FormInput';
 interface HomeScreenProps { onOpenSettings: () => void; }
 
 export const HomeScreen: React.FC<HomeScreenProps> = () => {
-  const { refreshData, openAddModal, currentYear, currentMonth, dataVersion, saveFeedback, dismissSaveFeedback, books, activeBookId, preferences, money } = useBookkeeping();
+  const { refreshData, openAddModal, currentYear, currentMonth, dataVersion, saveFeedback, canUndoDelete, undoRemoveTransaction, dismissSaveFeedback, books, activeBookId, preferences, money } = useBookkeeping();
   const params = useLocalSearchParams<{ categoryId?: string; transactionType?: string; filterStart?: string; filterEnd?: string }>();
   const [drillRange, setDrillRange] = useState<{ start: string; end: string } | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
@@ -31,9 +31,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     if (!saveFeedback) return;
-    const timer = setTimeout(dismissSaveFeedback, 2800);
+    const timer = setTimeout(dismissSaveFeedback, canUndoDelete ? 4000 : 2800);
     return () => clearTimeout(timer);
-  }, [saveFeedback, dismissSaveFeedback]);
+  }, [saveFeedback, canUndoDelete, dismissSaveFeedback]);
   const [query, setQuery] = useState('');
   const [type, setType] = useState<TransactionType | 'all'>('all');
   const [categoryId, setCategoryId] = useState('');
@@ -131,6 +131,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = () => {
       {saveFeedback ? <View style={styles.savedNotice} accessibilityLiveRegion="polite">
         <Ionicons name="checkmark-circle-outline" size={IconSizes.control} color={Colors.cardBackground} />
         <Text style={styles.savedNoticeText}>{saveFeedback}</Text>
+        {canUndoDelete ? <TouchableOpacity onPress={undoRemoveTransaction} accessibilityRole="button" accessibilityLabel="撤销" style={styles.undoNotice}>
+          <Text style={[styles.undoNoticeText, { color: preferences.accent }]}>撤销</Text>
+        </TouchableOpacity> : null}
         <TouchableOpacity onPress={dismissSaveFeedback} accessibilityRole="button" accessibilityLabel="关闭保存提示" style={styles.closeNotice}>
           <Ionicons name="close-outline" size={IconSizes.small} color={Colors.cardBackground} />
         </TouchableOpacity>
@@ -144,7 +147,10 @@ const styles = StyleSheet.create({
   viewRow: { flexDirection: 'row', gap: 6, alignItems: 'center', paddingHorizontal: Layout.page, paddingTop: 8 },
   bookSwitch: { flex: 1, minWidth: 0, minHeight: Layout.touch, flexDirection: 'row', gap: 6, alignItems: 'center' },
   savedNotice: { position: 'absolute', bottom: 14, alignSelf: 'center', maxWidth: '90%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, borderRadius: Layout.cardRadius, backgroundColor: Colors.textDark },
-  savedNoticeText: { flexShrink: 1, color: Colors.cardBackground, ...Typography.body }, closeNotice: { width: Layout.touch, height: Layout.touch, alignItems: 'center', justifyContent: 'center' },
+  savedNoticeText: { flexShrink: 1, color: Colors.cardBackground, ...Typography.body },
+  undoNotice: { minHeight: Layout.touch, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  undoNoticeText: { ...Typography.bodyStrong },
+  closeNotice: { width: Layout.touch, height: Layout.touch, alignItems: 'center', justifyContent: 'center' },
   container: { flex: 1, backgroundColor: Colors.cardBackground, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 }, content: { paddingBottom: 24, flexGrow: 1 },
   searchRow: { flexDirection: 'row', gap: 8, paddingHorizontal: Layout.page, paddingTop: 8, paddingBottom: 8 },

@@ -45,16 +45,13 @@ with sync_playwright() as p:
         button('确定').click()
         assert len(data()['templates']) == 1
         button('删除这笔账单').click()
-        button('取消').click()
-        assert len(data()['transactions']) == 1
-        button('删除这笔账单').click()
-        button('删除').click()
+        expect(page.get_by_text('确认删除', exact=True)).to_have_count(0)
         assert len(data()['transactions']) == 0
         button('撤销').click()
         assert len(data()['transactions']) == 1
         page.reload()
         expect(row).to_be_visible()
-        print('PASS: direct edit, category subtitle, narrow/landscape actions, template, delete/cancel/undo/reload', flush=True)
+        print('PASS: direct edit, category subtitle, narrow/landscape actions, template, direct delete/undo/reload', flush=True)
 
         page.set_viewport_size({'width': 390, 'height': 844})
         snapshot = data()

@@ -105,12 +105,12 @@ with sync_playwright() as p:
         button('确定').click()
         assert len(data()['templates']) == 1
         button('删除这笔账单').click()
-        button('删除').click()
+        expect(page.get_by_text('确认删除', exact=True)).to_have_count(0)
         assert len(data()['transactions']) == 1
         button('撤销').click()
         assert len(data()['transactions']) == 2
         expect(edited_row).to_be_visible()
-        print('PASS browser: direct edit, responsive controls, template, delete and undo', flush=True)
+        print('PASS browser: direct edit, responsive controls, template, direct delete and undo', flush=True)
 
         new_entry()
         category('餐饮')

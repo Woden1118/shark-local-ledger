@@ -47,7 +47,7 @@ export function TransactionEntryForm({ onClose, onSavedClose, datePickerOpen, on
   onSavedClose: () => void;
   categorySettingsOpen: boolean; onCategorySettingsChange: (open: boolean) => void;
 }) {
-  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, removeTransaction, undoRemoveTransaction, triggerHaptic, setCurrentYearMonth, draftDate = '', preferences = DEFAULT_PREFERENCES, activeBookId = 'default', money = (amount: number) => amount.toFixed(2) } = useBookkeeping();
+  const { addNewTransaction, editTransaction, editingTransaction, categories, templates, recentTransactions, saveTemplateFromTransaction, removeTransaction, triggerHaptic, setCurrentYearMonth, draftDate = '', preferences = DEFAULT_PREFERENCES, activeBookId = 'default' } = useBookkeeping();
   const { height } = useEntryDimensions();
   const [activeType, setActiveType] = useState<TransactionType>(editingTransaction?.type || 'expense');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(() => editingTransaction
@@ -110,21 +110,12 @@ export function TransactionEntryForm({ onClose, onSavedClose, datePickerOpen, on
   const handleDelete = () => {
     if (!editingTransaction) return;
     Keyboard.dismiss();
-    Alert.alert('确认删除', `删除“${editingTransaction.remark || editingTransaction.categoryName}” ¥${money(editingTransaction.amount)}？`, [
-      { text: '取消', style: 'cancel' },
-      { text: '删除', style: 'destructive', onPress: () => {
-        try {
-          removeTransaction(editingTransaction.id);
-          onSavedClose();
-          Alert.alert('已删除', '这笔账单已删除，可以撤销。', [
-            { text: '知道了', style: 'cancel' },
-            { text: '撤销', onPress: undoRemoveTransaction },
-          ]);
-        } catch {
-          Alert.alert('删除失败', '账单未能删除，请重试。');
-        }
-      } },
-    ]);
+    try {
+      removeTransaction(editingTransaction.id);
+      onSavedClose();
+    } catch {
+      Alert.alert('删除失败', '账单未能删除，请重试。');
+    }
   };
   const handleSaveAsTemplateNow = (amount: number, remark: string) => {
     if (!selectedCategory) { setSaveError('请先选择一个分类'); return; }

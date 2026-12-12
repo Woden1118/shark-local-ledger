@@ -22,26 +22,16 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({ transaction, o
   const {
     openAddModal,
     removeTransaction,
-    undoRemoveTransaction,
     money,
   } = useBookkeeping();
 
   const handleDelete = () => {
     onOpenChange(false);
-    Alert.alert('确认删除', `删除“${transaction.remark || transaction.categoryName}” ¥${money(transaction.amount)}？`, [
-      { text: '取消', style: 'cancel' },
-      { text: '删除', style: 'destructive', onPress: () => {
-        try {
-          removeTransaction(transaction.id);
-          Alert.alert('已删除', '这笔账单已删除，可以撤销。', [
-            { text: '知道了', style: 'cancel' },
-            { text: '撤销', onPress: undoRemoveTransaction },
-          ]);
-        } catch {
-          Alert.alert('删除失败', '账单未能删除，请重试。');
-        }
-      } },
-    ]);
+    try {
+      removeTransaction(transaction.id);
+    } catch {
+      Alert.alert('删除失败', '账单未能删除，请重试。');
+    }
   };
   const handlePress = () => {
     onOpenChange(false);

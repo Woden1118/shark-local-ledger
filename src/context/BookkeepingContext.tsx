@@ -40,6 +40,7 @@ interface BookkeepingContextType {
   dataVersion: number;
   recentTransactions: Transaction[];
   saveFeedback: string;
+  canUndoDelete: boolean;
   dismissSaveFeedback: () => void;
   saveTemplateFromTransaction: (tx: EntryContent, name?: string) => void;
   deleteTemplate: (id: string) => void;
@@ -89,6 +90,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
   const [saveFeedback, setSaveFeedback] = useState('');
+  const [canUndoDelete, setCanUndoDelete] = useState(false);
 
   const triggerHaptic = useCallback((type: 'selection' | 'impact' | 'success' | 'warning' = 'impact') => {
     try {
@@ -160,28 +162,36 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => window.removeEventListener('storage', listener);
   }, [refreshData]);
 
+  const dismissSaveFeedback = useCallback(() => {
+    setSaveFeedback('');
+    setCanUndoDelete(false);
+  }, []);
+  const showFeedback = useCallback((message: string, undoable = false) => {
+    setSaveFeedback(message);
+    setCanUndoDelete(undoable);
+  }, []);
+
   const runRecurring = useCallback(() => {
     try {
       const previous = db.getSetting('ledger.recurring');
       const count = features.runDueRecurring();
-      if (count) setSaveFeedback(`已补记 ${count} 笔到期账单`);
+      if (count) showFeedback(`已补记 ${count} 笔到期账单`);
       if (count || db.getSetting('ledger.recurring') !== previous) refreshData();
     }
-    catch { setSaveFeedback('定时账单暂未全部保存，重新打开时会继续处理'); }
-  }, [refreshData]);
+    catch { showFeedback('定时账单暂未全部保存，重新打开时会继续处理'); }
+  }, [refreshData, showFeedback]);
   useEffect(() => {
     const timer = setTimeout(runRecurring, 0);
     const interval = setInterval(runRecurring, 60000);
     const listener = AppState.addEventListener('change', state => { if (state === 'active') runRecurring(); });
     return () => { clearTimeout(timer); clearInterval(interval); listener.remove(); };
   }, [runRecurring]);
-  useEffect(() => startMonthlyCsvBackups(() => setSaveFeedback('月度 CSV 备份保存失败，稍后重试')), []);
-  const updatePreferences = (value: Partial<LedgerPreferences>) => { features.savePreferences(value); if (value.hideAmounts) setSaveFeedback(''); if (value.startDay !== undefined) { const [year, month] = billingMonthForDate(localDateString(), value.startDay); setCurrentYear(year); setCurrentMonth(month); } refreshData(); };
+  useEffect(() => startMonthlyCsvBackups(() => showFeedback('月度 CSV 备份保存失败，稍后重试')), [showFeedback]);
+  const updatePreferences = (value: Partial<LedgerPreferences>) => { features.savePreferences(value); if (value.hideAmounts) dismissSaveFeedback(); if (value.startDay !== undefined) { const [year, month] = billingMonthForDate(localDateString(), value.startDay); setCurrentYear(year); setCurrentMonth(month); } refreshData(); };
   const switchBook = (id: string) => {
     if (!features.getBooks().some(book => book.id === id)) return;
-    db.setSetting('ledger.activeBook', id); dismissFeedback(); refreshData(); triggerHaptic('selection');
+    db.setSetting('ledger.activeBook', id); dismissSaveFeedback(); refreshData(); triggerHaptic('selection');
   };
-  const dismissFeedback = () => setSaveFeedback('');
   const money = (amount: number) => preferences.hideAmounts ? '••••' : amount.toFixed(2);
 
   const setCurrentYearMonth = (year: number, month: number) => {
@@ -212,14 +222,14 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const addNewTransaction = (data: Omit<Transaction, 'id' | 'createdAt'>) => {
     db.addTransaction(data);
-    setSaveFeedback(preferences.hideAmounts ? '已记一笔' : `已记一笔 ¥${data.amount.toFixed(2)}`);
+    showFeedback(preferences.hideAmounts ? '已记一笔' : `已记一笔 ¥${data.amount.toFixed(2)}`);
     triggerHaptic('success');
     refreshData();
   };
 
   const editTransaction = (tx: Transaction) => {
     db.updateTransaction(tx);
-    setSaveFeedback('修改已保存');
+    showFeedback('修改已保存');
     triggerHaptic('success');
     refreshData();
   };
@@ -229,6 +239,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     if (!deleted) throw new Error('这笔账单已被删除，请刷新明细。');
     db.deleteTransaction(id);
     lastDeletedTransaction.current = deleted;
+    showFeedback('账单已删除', true);
     triggerHaptic('warning');
     refreshData();
   };
@@ -245,7 +256,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return;
     }
     lastDeletedTransaction.current = null;
-    setSaveFeedback('账单已恢复');
+    showFeedback('账单已恢复');
     triggerHaptic('success');
     refreshData();
   };
@@ -318,7 +329,8 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
         editingTransaction, draftDate,
         recentTransactions,
         saveFeedback,
-        dismissSaveFeedback: () => setSaveFeedback(''),
+        canUndoDelete,
+        dismissSaveFeedback,
         triggerHaptic,
       }}
     >
