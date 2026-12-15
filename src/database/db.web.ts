@@ -17,15 +17,17 @@ import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
 import { validateCategoryName } from '../utils/categoryManagement';
 import { billingRange, isLedgerDate, cleanTags, mergeLedgerSetting, parseArray, parsePreferences } from '../utils/advanced';
-import { applyCategoryOrder } from '../utils/categoryOrder';
+import { applyCategoryOrder, promoteMedicalOverBeauty } from '../utils/categoryOrder';
 
 const STORAGE_KEY = 'shark-bookkeeping:web:v3';
+const CATEGORY_SCHEMA_VERSION = 1;
 
 type StoredTransaction = Omit<Transaction, 'amount'> & { amountCents: number };
 type StoredTemplate = Omit<TransactionTemplate, 'amount'> & { amountCents: number };
 
 interface WebState {
   version: 3;
+  categorySchemaVersion?: number;
   transactions: StoredTransaction[];
   categories: Category[];
   templates: StoredTemplate[];
@@ -48,6 +50,7 @@ let storageListenerReady = false;
 function createInitialState(): WebState {
   return {
     version: 3,
+    categorySchemaVersion: CATEGORY_SCHEMA_VERSION,
     transactions: [],
     categories: [...DEFAULT_EXPENSE_CATEGORIES, ...DEFAULT_INCOME_CATEGORIES].map((item) => ({
       ...item,
@@ -76,17 +79,33 @@ function readState(): WebState {
       const raw = storage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<WebState>;
+        const hasStoredCategories = Array.isArray(parsed.categories);
+        const currentCategorySchema =
+          typeof parsed.categorySchemaVersion === 'number' ? parsed.categorySchemaVersion : 0;
+        let categories = hasStoredCategories
+          ? parsed.categories!
+          : createInitialState().categories;
+        let needsSave = false;
+        if (hasStoredCategories && currentCategorySchema < CATEGORY_SCHEMA_VERSION) {
+          categories = promoteMedicalOverBeauty(categories).categories;
+          needsSave = true;
+        }
         memoryState = {
           version: 3,
+          categorySchemaVersion: CATEGORY_SCHEMA_VERSION,
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-          categories:
-            Array.isArray(parsed.categories)
-              ? parsed.categories
-              : createInitialState().categories,
+          categories,
           templates: Array.isArray(parsed.templates) ? parsed.templates : [],
           budgets: parsed.budgets && typeof parsed.budgets === 'object' ? parsed.budgets : {},
           settings: parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {},
         };
+        if (needsSave) {
+          try {
+            saveState(memoryState);
+          } catch {
+            // Preserve migrated in-memory state if storage is temporarily unavailable during read.
+          }
+        }
         return memoryState;
       }
     } catch (error) {

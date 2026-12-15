@@ -64,7 +64,16 @@ function fixture(platform) {
       sqlite.prepare('INSERT INTO budgets VALUES (?, ?)').run('2026-11', 100);
     }
   }
-  return { seedLegacy, seedCorrupt: () => stored.set('shark-bookkeeping:web:v3', 'broken-json'), raw: () => stored.get('shark-bookkeeping:web:v3'), loadDatabase, loadFeatures: () => sharedLoad(path.resolve(__dirname, '../src/database/features.ts')), loadAdvanced: () => sharedLoad(path.resolve(__dirname, '../src/utils/advanced.ts')), loadLedger: () => sharedLoad(path.resolve(__dirname, '../src/utils/ledger.ts')), loadCsv: () => sharedLoad(path.resolve(__dirname, '../src/utils/csv.ts')), setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
+  function seedLegacyCategories(categories) {
+    if (platform === 'web') {
+      stored.set('shark-bookkeeping:web:v3', JSON.stringify({ version: 3, categories, transactions: [], templates: [], budgets: {}, settings: {} }));
+    } else {
+      sqlite.exec('CREATE TABLE categories (id TEXT PRIMARY KEY, name TEXT, icon TEXT, iconFamily TEXT, type TEXT, color TEXT, sortOrder INTEGER, isCustom INTEGER); PRAGMA user_version = 4;');
+      const insert = sqlite.prepare('INSERT INTO categories VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const category of categories) insert.run(category.id, category.name, category.icon, category.iconFamily, category.type, category.color, category.sortOrder, category.isCustom ? 1 : 0);
+    }
+  }
+  return { seedLegacy, seedLegacyCategories, seedCorrupt: () => stored.set('shark-bookkeeping:web:v3', 'broken-json'), raw: () => stored.get('shark-bookkeeping:web:v3'), loadDatabase, loadFeatures: () => sharedLoad(path.resolve(__dirname, '../src/database/features.ts')), loadAdvanced: () => sharedLoad(path.resolve(__dirname, '../src/utils/advanced.ts')), loadLedger: () => sharedLoad(path.resolve(__dirname, '../src/utils/ledger.ts')), loadCsv: () => sharedLoad(path.resolve(__dirname, '../src/utils/csv.ts')), setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
 }
 
 module.exports = fixture;

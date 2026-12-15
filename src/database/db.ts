@@ -19,10 +19,10 @@ import { fromCents, parseImportedCents, toCents } from './money';
 import { transactionsCSV } from '../utils/csv';
 import { validateCategoryName } from '../utils/categoryManagement';
 import { billingRange, isLedgerDate, cleanTags, mergeLedgerSetting, parseArray, parsePreferences } from '../utils/advanced';
-import { applyCategoryOrder } from '../utils/categoryOrder';
+import { applyCategoryOrder, promoteMedicalOverBeauty } from '../utils/categoryOrder';
 
 const DB_NAME = 'shark_bookkeeping.db';
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 let databasePreparation: Promise<void> | null = null;
 
@@ -112,11 +112,31 @@ function initDatabase(db: SQLite.SQLiteDatabase) {
     'SELECT COUNT(*) AS count FROM categories;'
   );
   const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version;');
-  if ((!categoryCount || categoryCount.count === 0) && (version?.user_version ?? 0) === 0) {
+  const currentVersion = version?.user_version ?? 0;
+  if ((!categoryCount || categoryCount.count === 0) && currentVersion === 0) {
     seedDefaultCategories(db);
+  } else if (currentVersion > 0 && currentVersion < 5) {
+    const existingCategories = db
+      .getAllSync<CategoryRow>('SELECT * FROM categories ORDER BY sortOrder ASC, name ASC;')
+      .map(mapCategory);
+    const migrated = promoteMedicalOverBeauty(existingCategories);
+    if (migrated.changed) {
+      db.withTransactionSync(() => {
+        for (const id of ['exp_beauty', 'exp_medical']) {
+          const updated = migrated.categories.find((item) => item.id === id);
+          if (updated) {
+            db.runSync('UPDATE categories SET sortOrder = ? WHERE id = ? AND type = ?;', [
+              updated.sortOrder,
+              updated.id,
+              'expense',
+            ]);
+          }
+        }
+      });
+    }
   }
 
-  if ((version?.user_version ?? 0) < DATABASE_VERSION) {
+  if (currentVersion < DATABASE_VERSION) {
     db.execSync('PRAGMA user_version = ' + DATABASE_VERSION + ';');
   }
 }
