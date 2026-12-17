@@ -34,10 +34,6 @@ def run():
             page.get_by_role('textbox', name='备注', exact=True).fill(value)
             button('完成备注').click()
 
-        def clear_amount():
-            for _ in range(len(page.get_by_test_id('entry-amount').inner_text())):
-                button('删除一位').click()
-
         def new_entry():
             button('记一笔').click()
             button('分类 餐饮').click()
@@ -91,8 +87,8 @@ def run():
             edit_row('账单 核心账单 8.00 元')
             button('分类 交通').click()
             expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('核心账单')
-            clear_amount()
             amount('42.5')
+            expect(page.get_by_test_id('entry-amount')).to_have_text('42.5')
             button('取消记账').click()
             expect(button('取消记账')).to_be_hidden()
             expect(page.get_by_role('heading', name='放弃本次修改？', exact=True)).to_be_hidden()
@@ -101,8 +97,8 @@ def run():
             edit_row('账单 核心账单 8.00 元')
             button('分类 交通').click()
             expect(page.get_by_role('textbox', name='备注', exact=True)).to_have_value('核心账单')
-            clear_amount()
             amount('42.5')
+            expect(page.get_by_test_id('entry-amount')).to_have_text('42.5')
             note('修改后账单')
             button('保存账单').click()
             expect(button('账单 修改后账单 42.50 元')).to_be_visible()

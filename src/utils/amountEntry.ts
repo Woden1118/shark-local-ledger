@@ -22,7 +22,7 @@ export function calculateAmount(expression: string): AmountResult {
   return { cents, error: '' };
 }
 
-export function pressAmountKey(expression: string, key: string): { expression: string; error: string } {
+export function pressAmountKey(expression: string, key: string, replaceExisting = false): { expression: string; error: string } {
   if (key === '清除') return { expression: '0', error: '' };
   if (key === '⌫') return { expression: expression.length > 1 ? expression.slice(0, -1) : '0', error: '' };
   if (key === '=') {
@@ -38,17 +38,18 @@ export function pressAmountKey(expression: string, key: string): { expression: s
     return { expression: `${expression}${key}`, error: '' };
   }
 
-  const split = Math.max(expression.lastIndexOf('+'), expression.lastIndexOf('-'));
-  const segment = expression.slice(split + 1);
+  const base = replaceExisting && (key === '.' || /^[0-9]$/.test(key)) ? '0' : expression;
+  const split = Math.max(base.lastIndexOf('+'), base.lastIndexOf('-'));
+  const segment = base.slice(split + 1);
   if (key === '.') {
-    if (segment.includes('.')) return { expression, error: '' };
-    return { expression: `${expression}${segment ? '' : '0'}.`, error: '' };
+    if (segment.includes('.')) return { expression: base, error: '' };
+    return { expression: `${base}${segment ? '' : '0'}.`, error: '' };
   }
   if (!/^[0-9]$/.test(key)) return { expression, error: '' };
-  if (segment.includes('.') && segment.split('.')[1].length >= 2) return { expression, error: '' };
-  const next = segment === '0' ? expression.slice(0, -1) + key : expression + key;
+  if (segment.includes('.') && segment.split('.')[1].length >= 2) return { expression: base, error: '' };
+  const next = segment === '0' ? base.slice(0, -1) + key : base + key;
   // Reject an oversized operand before it can turn into exponent notation.
   const nextSegment = next.slice(split + 1);
-  if (operandCents(nextSegment) === null) return { expression, error: '金额过大，请减少金额' };
+  if (operandCents(nextSegment) === null) return { expression: base, error: '金额过大，请减少金额' };
   return { expression: next, error: '' };
 }

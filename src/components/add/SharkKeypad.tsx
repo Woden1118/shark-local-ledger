@@ -55,6 +55,7 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   };
   const [amountError, setAmountError] = useState('');
   const [expression, setExpression] = useState(initialAmount && initialAmount > 0 ? initialAmount.toString() : '0');
+  const [replaceInitialAmount, setReplaceInitialAmount] = useState(Boolean(isEditing && initialAmount && initialAmount > 0));
   useEffect(() => { onDraftChange?.({ expression, saveAsTemplate }); }, [expression, saveAsTemplate, onDraftChange]);
   const result = calculateAmount(expression);
   const hasOperator = /[+-]/.test(expression);
@@ -69,8 +70,9 @@ export const SharkKeypad: React.FC<SharkKeypadProps> = ({
   };
   const handleKeyPress = (key: string) => {
     finishRemark();
-    const next = pressAmountKey(expression, key);
+    const next = pressAmountKey(expression, key, replaceInitialAmount);
     setExpression(next.expression); setAmountError(next.error);
+    if (replaceInitialAmount) setReplaceInitialAmount(false);
     if (next.expression !== expression) submitLocked.current = false;
     triggerHaptic(next.error ? 'warning' : 'impact');
   };
