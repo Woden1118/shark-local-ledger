@@ -3,21 +3,29 @@ import { calendarDateString, daysInMonth, localDateString } from './calendar';
 import { fromCents, toCents } from '../database/money';
 
 export interface LedgerBook { id: string; name: string; color: string; createdAt: number; }
-export interface LedgerPreferences { hideAmounts: boolean; categorySort: 'recent' | 'manual'; startDay: number; accent: string; reminderTime: string; reminderEnabled: boolean; }
+export const DEFAULT_HEADER_TITLE = 'Woden 记账本';
+export const MAX_HEADER_TITLE_LENGTH = 20;
+export interface LedgerPreferences { hideAmounts: boolean; categorySort: 'recent' | 'manual'; startDay: number; accent: string; reminderTime: string; reminderEnabled: boolean; headerTitle: string; }
 export interface CategoryBudget { bookId: string; yearMonth: string; categoryId: string; amount: number; }
 export interface RecurringRule { id: string; name: string; bookId: string; frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; startDate: string; nextDate: string; endDate?: string; enabled: boolean; completed?: boolean; content: Omit<Transaction, 'id' | 'createdAt'>; }
 export const DEFAULT_BOOK: LedgerBook = { id: 'default', name: '日常账本', color: '#FFDF3F', createdAt: 0 };
-export const DEFAULT_PREFERENCES: LedgerPreferences = { hideAmounts: false, categorySort: 'recent', startDay: 1, accent: '#FFDF3F', reminderTime: '21:00', reminderEnabled: false };
+export const DEFAULT_PREFERENCES: LedgerPreferences = { hideAmounts: false, categorySort: 'recent', startDay: 1, accent: '#FFDF3F', reminderTime: '21:00', reminderEnabled: false, headerTitle: DEFAULT_HEADER_TITLE };
 export const ACCENTS = ['#FFDF3F', '#A7E8CD', '#F8C7DC', '#B8DCFF'];
 export function parseArray<T>(raw: string): T[] { try { const value = JSON.parse(raw); return Array.isArray(value) ? value : []; } catch { return []; } }
 export function cleanTags(value: unknown): string[] {
   const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\s,，#]+/) : [];
   return [...new Set(values.filter((tag): tag is string => typeof tag === 'string').map(tag => tag.trim().slice(0, 20)).filter(Boolean))].slice(0, 8);
 }
+export function normalizeHeaderTitle(value: unknown): string {
+  if (typeof value !== 'string') return DEFAULT_HEADER_TITLE;
+  const trimmed = Array.from(value.replace(/[\r\n]+/g, ' ').trim()).slice(0, MAX_HEADER_TITLE_LENGTH).join('').trim();
+  return trimmed || DEFAULT_HEADER_TITLE;
+}
 export function parsePreferences(raw: string): LedgerPreferences {
   try { const value = JSON.parse(raw); return { ...DEFAULT_PREFERENCES, hideAmounts: value.hideAmounts === true, categorySort: value.categorySort === 'manual' ? 'manual' : 'recent',
     startDay: Math.max(1, Math.min(28, Math.trunc(Number(value.startDay) || 1))), accent: ACCENTS.includes(value.accent) ? value.accent : ACCENTS[0],
-    reminderTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(value.reminderTime) ? value.reminderTime : '21:00', reminderEnabled: value.reminderEnabled === true };
+    reminderTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(value.reminderTime) ? value.reminderTime : '21:00', reminderEnabled: value.reminderEnabled === true,
+    headerTitle: normalizeHeaderTitle(value.headerTitle) };
   } catch { return { ...DEFAULT_PREFERENCES }; }
 }
 export function billingRange(year: number, month: number, startDay = 1): { start: string; end: string } {
