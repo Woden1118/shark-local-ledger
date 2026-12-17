@@ -8,6 +8,7 @@ import { useBookkeeping } from '../context/BookkeepingContext';
 import { SharkHeader } from '../components/common/SharkHeader';
 import { TransactionDayGroup } from '../components/home/TransactionDayGroup';
 import { MonthPickerModal } from '../components/home/MonthPickerModal';
+import { VoiceBookkeepingModal } from '../components/voice/VoiceBookkeepingModal';
 import { getAllTransactions } from '../database/db';
 import { filterTransactions, visibleTransactionGroups, summarizeTransactions } from '../utils/ledger';
 import { DailyCalendar } from '../components/home/DailyCalendar';
@@ -28,6 +29,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = () => {
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [isMonthPickerVisible, setIsMonthPickerVisible] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     if (!saveFeedback) return;
@@ -82,6 +84,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = () => {
             setRefreshing(true); refreshData(); setTimeout(() => setRefreshing(false), 200);
           }} tintColor={Colors.primaryYellowDark} />}>
           <SharkHeader onOpenMonthPicker={() => setIsMonthPickerVisible(true)} searchOpen={searchOpen}
+            onOpenVoice={() => setVoiceOpen(true)} voiceOpen={voiceOpen}
             onToggleSearch={() => { if (searchOpen) { reset(); setFiltersOpen(false); } setSearchOpen(!searchOpen); }} />
           {searchOpen ? <View style={styles.searchPanel}>
           <View style={styles.viewRow}>
@@ -128,6 +131,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = () => {
         </ScrollView>
       </SafeAreaView>
       <MonthPickerModal visible={isMonthPickerVisible} onClose={() => setIsMonthPickerVisible(false)} />
+      <VoiceBookkeepingModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
       {saveFeedback ? <View style={styles.savedNotice} accessibilityLiveRegion="polite">
         <Ionicons name="checkmark-circle-outline" size={IconSizes.control} color={Colors.cardBackground} />
         <Text style={styles.savedNoticeText}>{saveFeedback}</Text>

@@ -6,6 +6,7 @@ import { Typography, Colors, IconSizes, Layout } from '../../constants/theme';
 import { useBookkeeping } from '../../context/BookkeepingContext';
 import { DEFAULT_HEADER_TITLE, MAX_HEADER_TITLE_LENGTH, normalizeHeaderTitle } from '../../utils/advanced';
 import { Alert } from './AppDialog';
+import { VoiceWaveIcon } from '../voice/VoiceWaveIcon';
 
 const DOUBLE_TAP_DELAY = 400;
 
@@ -13,9 +14,17 @@ interface SharkHeaderProps {
   onOpenMonthPicker: () => void;
   onToggleSearch: () => void;
   searchOpen: boolean;
+  onOpenVoice?: () => void;
+  voiceOpen?: boolean;
 }
 
-export const SharkHeader: React.FC<SharkHeaderProps> = ({ onOpenMonthPicker, onToggleSearch, searchOpen }) => {
+export const SharkHeader: React.FC<SharkHeaderProps> = ({
+  onOpenMonthPicker,
+  onToggleSearch,
+  searchOpen,
+  onOpenVoice,
+  voiceOpen,
+}) => {
   const { currentYear, currentMonth, monthlySummary, preferences, updatePreferences, triggerHaptic, money } = useBookkeeping();
   const headerTitle = preferences?.headerTitle || DEFAULT_HEADER_TITLE;
   const [editing, setEditing] = useState(false);
@@ -101,15 +110,30 @@ export const SharkHeader: React.FC<SharkHeaderProps> = ({ onOpenMonthPicker, onT
             <Ionicons name="checkmark" size={IconSizes.control} color={Colors.textDark} />
           </TouchableOpacity>
         </> : <>
-          <View style={styles.titleSpacer} />
+          {onOpenVoice ? (
+            <View style={styles.headerSideLeft}>
+              <TouchableOpacity style={styles.voiceTouch} onPress={onOpenVoice} testID="home-voice-button"
+                activeOpacity={0.72} accessibilityRole="button" accessibilityLabel="语音记账"
+                accessibilityState={{ expanded: !!voiceOpen }}>
+                <View style={[styles.voicePill, voiceOpen && styles.voicePillActive]}>
+                  <VoiceWaveIcon size={14} color={Colors.textDark} active={!!voiceOpen} />
+                  <Text style={styles.voiceLabel} numberOfLines={1}>语音</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.titleSpacer} />
+          )}
           <Pressable style={styles.titleTouch} onPress={handleTitlePress} testID="home-header-title"
             accessibilityRole="button" accessibilityLabel={headerTitle} accessibilityHint="双击自定义表头">
             <Text style={styles.title} numberOfLines={1} selectable={false}>{headerTitle}</Text>
           </Pressable>
-          <TouchableOpacity style={styles.search} onPress={onToggleSearch} accessibilityRole="button"
-            accessibilityLabel={searchOpen ? '收起账单搜索' : '打开账单搜索'} accessibilityState={{ expanded: searchOpen }}>
-            <Ionicons name={searchOpen ? 'close-outline' : 'search-outline'} size={IconSizes.control} color={Colors.textDark} />
-          </TouchableOpacity>
+          <View style={onOpenVoice ? styles.headerSideRight : undefined}>
+            <TouchableOpacity style={styles.search} onPress={onToggleSearch} accessibilityRole="button"
+              accessibilityLabel={searchOpen ? '收起账单搜索' : '打开账单搜索'} accessibilityState={{ expanded: searchOpen }}>
+              <Ionicons name={searchOpen ? 'close-outline' : 'search-outline'} size={IconSizes.control} color={Colors.textDark} />
+            </TouchableOpacity>
+          </View>
         </>}
       </View>
       <View style={styles.overview}>
@@ -138,6 +162,24 @@ const styles = StyleSheet.create({
   header: { backgroundColor: Colors.primaryYellow },
   titleBar: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 },
   titleSpacer: { width: 44 },
+  headerSideLeft: { minWidth: 72, alignItems: 'flex-start', justifyContent: 'center' },
+  headerSideRight: { minWidth: 72, alignItems: 'flex-end', justifyContent: 'center' },
+  voiceTouch: { minHeight: 44, paddingLeft: 4, alignItems: 'flex-start', justifyContent: 'center' },
+  voicePill: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(34, 34, 34, 0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(34, 34, 34, 0.1)',
+  },
+  voicePillActive: {
+    backgroundColor: 'rgba(34, 34, 34, 0.15)',
+  },
+  voiceLabel: { fontSize: 12, lineHeight: 16, fontWeight: '500', color: Colors.textDark },
   search: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   titleAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   titleTouch: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },

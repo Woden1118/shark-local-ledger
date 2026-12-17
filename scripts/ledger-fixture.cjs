@@ -30,10 +30,11 @@ function fixture(platform) {
     },
   };
   let sharedLoad;
+  let customFetch = globalThis.fetch;
   function loadDatabase() {
     const cache = new Map();
     function load(file) {
-      if (platform === 'web' && file.endsWith('/src/database/db.ts')) file = file.slice(0, -3) + '.web.ts';
+      if (platform === 'web' && file.replace(/\\/g, '/').endsWith('/src/database/db.ts')) file = file.slice(0, -3) + '.web.ts';
       if (cache.has(file)) return cache.get(file);
       const exports = {};
       cache.set(file, exports);
@@ -41,7 +42,9 @@ function fixture(platform) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
       }).outputText;
       vm.runInNewContext(code, {
-        exports, Date, Map, Set, console: { ...console, warn() {} }, window: { localStorage: storage },
+        exports, Date, Map, Set, URL, AbortController, setTimeout, clearTimeout,
+        fetch: (...args) => customFetch(...args),
+        console: { ...console, warn() {} }, window: { localStorage: storage },
         require(specifier) {
           if (specifier === 'expo-sqlite') return { openDatabaseSync: () => adapter };
           if (specifier === 'react-native') return { Platform: { OS: 'ios' } };
@@ -73,7 +76,7 @@ function fixture(platform) {
       for (const category of categories) insert.run(category.id, category.name, category.icon, category.iconFamily, category.type, category.color, category.sortOrder, category.isCustom ? 1 : 0);
     }
   }
-  return { seedLegacy, seedLegacyCategories, seedCorrupt: () => stored.set('shark-bookkeeping:web:v3', 'broken-json'), raw: () => stored.get('shark-bookkeeping:web:v3'), loadDatabase, loadFeatures: () => sharedLoad(path.resolve(__dirname, '../src/database/features.ts')), loadAdvanced: () => sharedLoad(path.resolve(__dirname, '../src/utils/advanced.ts')), loadLedger: () => sharedLoad(path.resolve(__dirname, '../src/utils/ledger.ts')), loadCsv: () => sharedLoad(path.resolve(__dirname, '../src/utils/csv.ts')), setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
+  return { seedLegacy, seedLegacyCategories, seedCorrupt: () => stored.set('shark-bookkeeping:web:v3', 'broken-json'), raw: () => stored.get('shark-bookkeeping:web:v3'), loadDatabase, loadFeatures: () => sharedLoad(path.resolve(__dirname, '../src/database/features.ts')), loadVoiceAiConfig: () => sharedLoad(path.resolve(__dirname, '../src/database/voiceAiConfig.ts')), loadVoiceEngine: () => sharedLoad(path.resolve(__dirname, '../src/utils/voiceEngine.ts')), loadAdvanced: () => sharedLoad(path.resolve(__dirname, '../src/utils/advanced.ts')), loadLedger: () => sharedLoad(path.resolve(__dirname, '../src/utils/ledger.ts')), loadCsv: () => sharedLoad(path.resolve(__dirname, '../src/utils/csv.ts')), setFetch: fn => { customFetch = fn; }, setFailure: value => { failWrites = value; }, close: () => sqlite.close() };
 }
 
 module.exports = fixture;

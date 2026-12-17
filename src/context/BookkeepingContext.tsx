@@ -46,6 +46,7 @@ interface BookkeepingContextType {
   deleteTemplate: (id: string) => void;
   refreshData: () => void;
   addNewTransaction: (data: Omit<Transaction, 'id' | 'createdAt'>) => void;
+  addBatchTransactions: (items: Omit<Transaction, 'id' | 'createdAt'>[]) => Transaction[];
   editTransaction: (tx: Transaction) => void;
   removeTransaction: (id: string) => void;
   undoRemoveTransaction: () => void;
@@ -227,6 +228,30 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
     refreshData();
   };
 
+  const addBatchTransactions = (items: Omit<Transaction, 'id' | 'createdAt'>[]): Transaction[] => {
+    if (!items.length) return [];
+    const created: Transaction[] = [];
+    try {
+      for (const item of items) {
+        created.push(db.addTransaction(item));
+      }
+    } catch (error) {
+      if (created.length) {
+        refreshData();
+      }
+      throw error;
+    }
+    if (created.length === 1) {
+      showFeedback(preferences.hideAmounts ? '已记一笔' : `已记一笔 ¥${created[0].amount.toFixed(2)}`);
+    } else {
+      const total = created.reduce((sum, tx) => sum + tx.amount, 0);
+      showFeedback(preferences.hideAmounts ? `已记 ${created.length} 笔` : `已记 ${created.length} 笔 · 共 ¥${total.toFixed(2)}`);
+    }
+    triggerHaptic('success');
+    refreshData();
+    return created;
+  };
+
   const editTransaction = (tx: Transaction) => {
     db.updateTransaction(tx);
     showFeedback('修改已保存');
@@ -320,6 +345,7 @@ export const BookkeepingProvider: React.FC<{ children: React.ReactNode }> = ({ c
         deleteTemplate,
         refreshData,
         addNewTransaction,
+        addBatchTransactions,
         editTransaction,
         removeTransaction,
         undoRemoveTransaction,
