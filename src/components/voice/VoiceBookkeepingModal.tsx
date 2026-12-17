@@ -202,7 +202,8 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
   const [parseWarnings, setParseWarnings] = useState<string[]>([]);
   const [saving, setSaving] = useState<boolean>(false);
 
-  const inputRef = useRef<TextInput>(null);
+  const topInputRef = useRef<TextInput>(null);
+  const bottomInputRef = useRef<TextInput>(null);
   const mountedRef = useRef<boolean>(true);
   const speechControllerRef = useRef<VoiceSpeechController | null>(null);
   const intentionalAbortRef = useRef<boolean>(false);
@@ -245,7 +246,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
     }
   }, []);
 
-  // Pulsing halo animation while holding / listening
+  // Pulsing ring animation while listening or holding
   useEffect(() => {
     if (!holding && !listening) {
       pulseAnim.stopAnimation();
@@ -257,12 +258,12 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
       Animated.sequence([
         Animated.timing(pulseAnim, {
           toValue: 1,
-          duration: 760,
+          duration: 800,
           useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(pulseAnim, {
           toValue: 0,
-          duration: 760,
+          duration: 800,
           useNativeDriver: Platform.OS !== 'web',
         }),
       ])
@@ -430,7 +431,6 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
           runParse('');
           return;
         }
-        // Preview locally while holding/listening; run full smart parse once released
         runParse(transcript, { forceLocal: listening || holding });
       },
       trimmed ? DEBOUNCE_MS : 0
@@ -490,7 +490,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
             setSpeechSupported(false);
           }
           setSpeechError(
-            error.message || '语音识别未成功，请按住重试或切换键盘输入'
+            error.message || '语音识别未成功，请重试或直接使用文字输入'
           );
           triggerHaptic('warning');
         },
@@ -519,7 +519,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
       speechControllerRef.current = null;
       resetHoldState();
       setSpeechStatus('error');
-      setSpeechError('无法启动麦克风，请检查权限后重试或切换键盘输入');
+      setSpeechError('无法启动麦克风，请检查权限后重试或直接输入文字');
       triggerHaptic('warning');
     }
   }, [transcript, stopSpeechSilently, resetHoldState, triggerHaptic, runParse]);
@@ -538,6 +538,24 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
       setSpeechStatus('idle');
     }
   }, [stopSpeechSilently]);
+
+  // Top hands-free circular button (click to start / click to stop)
+  const handleTopMicPress = useCallback(() => {
+    if (holdingRef.current) return;
+    if (listening) {
+      triggerHaptic('selection');
+      stopListeningSession();
+      return;
+    }
+    if (!isSpeechRecognitionSupported()) {
+      setSpeechSupported(false);
+      setSpeechError('当前浏览器不支持直接录音，请使用键盘语音听写或直接输入文字');
+      topInputRef.current?.focus();
+      return;
+    }
+    triggerHaptic('impact');
+    startListeningSession();
+  }, [listening, triggerHaptic, stopListeningSession, startListeningSession]);
 
   const abortHoldAndRestore = useCallback(
     (notice?: string) => {
@@ -564,7 +582,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
       triggerHaptic('selection');
       if (focusAfter) {
         setTimeout(() => {
-          inputRef.current?.focus();
+          bottomInputRef.current?.focus();
         }, 40);
       }
     },
@@ -578,6 +596,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
     triggerHaptic('selection');
   }, [triggerHaptic]);
 
+  // Bottom WeChat-style Hold-to-Talk gesture handlers
   const beginHoldToTalk = useCallback(
     (startY: number) => {
       if (holdingRef.current) return;
@@ -589,7 +608,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
         );
         triggerHaptic('warning');
         setTimeout(() => {
-          inputRef.current?.focus();
+          bottomInputRef.current?.focus();
         }, 60);
         return;
       }
@@ -773,9 +792,13 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
 
   const handleParseNow = () => {
     Keyboard.dismiss();
+    if (listening && !holding) {
+      stopListeningSession();
+      return;
+    }
     const text = transcript.trim();
     if (!text) {
-      inputRef.current?.focus();
+      (inputMode === 'text' ? bottomInputRef.current : topInputRef.current)?.focus();
       return;
     }
     triggerHaptic('selection');
@@ -955,13 +978,21 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
     return combined;
   }, [transcript, interimTranscript, holdBaseTranscript]);
 
+  const topListening = listening && !holding;
+
+  const micStatusCaption = topListening
+    ? '正在聆听，说完点击结束...'
+    : !speechSupported
+      ? '当前浏览器不支持直接录音，请使用键盘语音听写或直接输入文字'
+      : '点击说话，或按住底部语音栏说话，支持一句记多笔与模糊金额';
+
   const pulseScale = pulseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 1.38],
+    outputRange: [1, 1.32],
   });
   const pulseOpacity = pulseAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.38, 0.05],
+    outputRange: [0.32, 0.04],
   });
 
   const showExamples =
@@ -975,7 +1006,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
       ? '正在识别...'
       : '按住 说话';
 
-  const hasTextToSend = inputMode === 'text' && transcript.trim().length > 0;
+  const hasBottomTextToSend = inputMode === 'text' && transcript.trim().length > 0;
 
   return (
     <View style={styles.backdrop}>
@@ -1032,30 +1063,176 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {/* Welcome & Examples Card (when empty) */}
-              {showExamples ? (
-                <View style={styles.welcomeCard}>
-                  <View style={styles.welcomeHeader}>
-                    <View
+              {/* Preserved Original Top Voice Capture Card */}
+              <View style={styles.captureCard} testID="voice-capture-card">
+                <View style={styles.micCenterBlock}>
+                  <View style={styles.micRingContainer}>
+                    {topListening ? (
+                      <Animated.View
+                        pointerEvents="none"
+                        style={[
+                          styles.micPulseRing,
+                          {
+                            transform: [{ scale: pulseScale }],
+                            opacity: pulseOpacity,
+                          },
+                        ]}
+                      />
+                    ) : null}
+                    <TouchableOpacity
                       style={[
-                        styles.welcomeBadge,
-                        { backgroundColor: softHexTint(accent, '55') },
+                        styles.micButton,
+                        {
+                          backgroundColor: topListening ? Colors.dangerRed : accent,
+                        },
                       ]}
+                      onPress={handleTopMicPress}
+                      activeOpacity={0.82}
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: topListening }}
+                      accessibilityLabel={topListening ? '停止语音输入' : '点击开始语音输入'}
+                      testID="voice-top-mic-button"
                     >
-                      <VoiceWaveIcon size={18} color={Colors.textDark} />
-                    </View>
-                    <View style={styles.welcomeTextCol}>
-                      <Text style={styles.welcomeTitle}>
-                        {inputMode === 'voice'
-                          ? '按住下方「按住 说话」开始记账'
-                          : '输入一句话，自动归类记账'}
-                      </Text>
-                      <Text style={styles.welcomeSubtitle}>
-                        支持一句多笔、口语金额、模糊估算与 AA 均摊
-                      </Text>
-                    </View>
+                      {topListening ? (
+                        <Ionicons name="stop" size={26} color="#FFFFFF" />
+                      ) : (
+                        <VoiceWaveIcon size={28} color={Colors.textDark} />
+                      )}
+                    </TouchableOpacity>
                   </View>
 
+                  <Text
+                    style={[
+                      styles.micStatusText,
+                      topListening && styles.micStatusListening,
+                    ]}
+                  >
+                    {micStatusCaption}
+                  </Text>
+                </View>
+
+                {/* Natural Language Multiline Input */}
+                <View style={styles.transcriptBox}>
+                  <TextInput
+                    ref={topInputRef}
+                    style={styles.transcriptInput}
+                    value={displayInputValue}
+                    onChangeText={handleTranscriptChange}
+                    multiline
+                    placeholder="例如：早饭煎饼12块5，中午打车大概三十多块，昨天和朋友AA聚餐300三个人"
+                    placeholderTextColor={Colors.textPlaceholder}
+                    selectionColor={accent}
+                    underlineColorAndroid="transparent"
+                    textAlignVertical="top"
+                    accessibilityLabel="语音转写与自然语言账单输入框"
+                    testID="voice-transcript-input"
+                  />
+
+                  <View style={styles.inputActionsRow}>
+                    <View style={styles.inputActionsLeft}>
+                      {displayInputValue.trim().length > 0 ? (
+                        <TouchableOpacity
+                          style={styles.clearTextBtn}
+                          onPress={handleClearInput}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                          accessibilityRole="button"
+                          accessibilityLabel="清空输入内容"
+                          testID="voice-clear-input-button"
+                        >
+                          <Text style={styles.clearTextBtnLabel}>清空</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.parseNowBtn,
+                        {
+                          backgroundColor: softHexTint(accent, '45'),
+                          borderColor: accent,
+                        },
+                      ]}
+                      onPress={handleParseNow}
+                      activeOpacity={0.8}
+                      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                      accessibilityRole="button"
+                      accessibilityLabel="立即识别账单"
+                      testID="voice-parse-button"
+                    >
+                      <Ionicons
+                        name={aiReady ? 'sparkles-outline' : 'refresh-outline'}
+                        size={16}
+                        color={Colors.textDark}
+                      />
+                      <Text style={styles.parseNowBtnText}>立即识别</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Speech Error Banner */}
+                {speechError ? (
+                  <View style={styles.errorBanner} accessibilityRole="alert">
+                    <Ionicons
+                      name="alert-circle-outline"
+                      size={17}
+                      color="#B42318"
+                      style={styles.bannerIcon}
+                    />
+                    <Text style={styles.errorBannerText}>{speechError}</Text>
+                    {speechSupported ? (
+                      <TouchableOpacity
+                        style={styles.retryChip}
+                        onPress={handleTopMicPress}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        accessibilityRole="button"
+                        accessibilityLabel="重试语音识别"
+                      >
+                        <Text style={styles.retryChipText}>重试</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {/* Short-Hold / Cancel Gentle Tip */}
+                {holdHint ? (
+                  <View style={styles.amberBanner} accessibilityLiveRegion="polite">
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={17}
+                      color="#7B6200"
+                      style={styles.bannerIcon}
+                    />
+                    <Text style={styles.amberBannerText}>{holdHint}</Text>
+                  </View>
+                ) : null}
+
+                {/* Fallback / Warnings Banner */}
+                {fallbackNotice ? (
+                  <View style={styles.amberBanner}>
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={17}
+                      color="#7B6200"
+                      style={styles.bannerIcon}
+                    />
+                    <Text style={styles.amberBannerText}>{fallbackNotice}</Text>
+                  </View>
+                ) : parseWarnings.length > 0 ? (
+                  <View style={styles.amberBanner}>
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={17}
+                      color="#7B6200"
+                      style={styles.bannerIcon}
+                    />
+                    <Text style={styles.amberBannerText}>
+                      {parseWarnings.join(' · ')}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Quick Example Chips */}
+                {showExamples ? (
                   <View style={styles.examplesSection}>
                     <Text style={styles.examplesTitle}>试试这样说</Text>
                     <View style={styles.examplesWrap}>
@@ -1076,120 +1253,8 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
                       ))}
                     </View>
                   </View>
-                </View>
-              ) : null}
-
-              {/* Spoken / Entered Transcript Bubble Card */}
-              {displayInputValue.trim().length > 0 ? (
-                <View style={styles.spokenCard} testID="voice-spoken-card">
-                  <View style={styles.spokenHeaderRow}>
-                    <View style={styles.spokenHeaderLeft}>
-                      <VoiceWaveIcon
-                        size={13}
-                        color={Colors.textSecondary}
-                        active={holding || listening}
-                      />
-                      <Text style={styles.spokenLabel}>
-                        {holding || listening ? '正在转写' : '已说内容'}
-                      </Text>
-                    </View>
-                    <View style={styles.spokenActions}>
-                      {inputMode !== 'text' ? (
-                        <TouchableOpacity
-                          style={styles.spokenActionBtn}
-                          onPress={() => switchToTextMode(true)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          accessibilityRole="button"
-                          accessibilityLabel="编辑转写文本"
-                          testID="voice-edit-transcript-button"
-                        >
-                          <Text style={styles.spokenActionText}>编辑</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                      <TouchableOpacity
-                        style={styles.spokenActionBtn}
-                        onPress={handleClearInput}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        accessibilityRole="button"
-                        accessibilityLabel="清空输入内容"
-                        testID="voice-clear-input-button"
-                      >
-                        <Text style={styles.spokenActionText}>清空</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => switchToTextMode(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="点击修改已说内容"
-                  >
-                    <Text style={styles.spokenText}>{displayInputValue}</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-
-              {/* Speech Error Banner */}
-              {speechError ? (
-                <View style={styles.errorBanner} accessibilityRole="alert">
-                  <Ionicons
-                    name="alert-circle-outline"
-                    size={17}
-                    color="#B42318"
-                    style={styles.bannerIcon}
-                  />
-                  <Text style={styles.errorBannerText}>{speechError}</Text>
-                  {inputMode === 'voice' ? (
-                    <TouchableOpacity
-                      style={styles.retryChip}
-                      onPress={() => switchToTextMode(true)}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      accessibilityRole="button"
-                      accessibilityLabel="改用文字输入"
-                    >
-                      <Text style={styles.retryChipText}>改用文字</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              ) : null}
-
-              {/* Short-Hold / Cancel Gentle Tip */}
-              {holdHint ? (
-                <View style={styles.amberBanner} accessibilityLiveRegion="polite">
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={17}
-                    color="#7B6200"
-                    style={styles.bannerIcon}
-                  />
-                  <Text style={styles.amberBannerText}>{holdHint}</Text>
-                </View>
-              ) : null}
-
-              {/* Fallback / Warnings Banner */}
-              {fallbackNotice ? (
-                <View style={styles.amberBanner}>
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={17}
-                    color="#7B6200"
-                    style={styles.bannerIcon}
-                  />
-                  <Text style={styles.amberBannerText}>{fallbackNotice}</Text>
-                </View>
-              ) : parseWarnings.length > 0 ? (
-                <View style={styles.amberBanner}>
-                  <Ionicons
-                    name="information-circle-outline"
-                    size={17}
-                    color="#7B6200"
-                    style={styles.bannerIcon}
-                  />
-                  <Text style={styles.amberBannerText}>
-                    {parseWarnings.join(' · ')}
-                  </Text>
-                </View>
-              ) : null}
+                ) : null}
+              </View>
 
               {/* Parsed Drafts Section */}
               {drafts.length > 0 || aiLoading || transcript.trim().length > 0 ? (
@@ -1283,7 +1348,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
                   ) : !aiLoading ? (
                     <View style={styles.emptyDraftsCard}>
                       <Text style={styles.emptyDraftsText}>
-                        暂未识别到账单内容，可按住重新说话或点右下角“+”手动添一笔。
+                        暂未识别到账单内容，可调整描述、按住下方说话或点“+ 添一笔”手动添加。
                       </Text>
                     </View>
                   ) : null}
@@ -1338,7 +1403,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
               </View>
             ) : null}
 
-            {/* Sticky Bottom Dock: Optional Confirm Save Row + WeChat-Style Voice/Text Input Bar */}
+            {/* Sticky Bottom Dock: Optional Confirm Save Row + Aligned WeChat-Style Voice/Text Bar */}
             <View
               style={[
                 styles.bottomDock,
@@ -1381,7 +1446,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
                 </View>
               ) : null}
 
-              {/* WeChat-Style Voice / Keyboard Input Bar */}
+              {/* WeChat-Style Bottom Voice / Text Row (strict uniform 44px height & vertical centering) */}
               <View style={styles.wechatBar} testID="voice-wechat-bar">
                 {/* Left Toggle: Voice <-> Keyboard */}
                 <TouchableOpacity
@@ -1411,7 +1476,7 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
                   </View>
                 </TouchableOpacity>
 
-                {/* Center: Hold-to-Talk Bar OR Multiline Text Input */}
+                {/* Center: Hold-to-Talk Bar OR Perfectly Aligned 44px Single-Line Text Input */}
                 {inputMode === 'voice' ? (
                   <View
                     style={[
@@ -1458,33 +1523,33 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
                     </Text>
                   </View>
                 ) : (
-                  <View style={styles.wechatInputWrap}>
+                  <View style={styles.wechatInputWrap} testID="voice-bottom-input-wrap">
                     <TextInput
-                      ref={inputRef}
+                      ref={bottomInputRef}
                       style={styles.wechatTextInput}
                       value={displayInputValue}
                       onChangeText={handleTranscriptChange}
-                      multiline
                       placeholder="说说花了什么，如：早饭煎饼12块5"
                       placeholderTextColor={Colors.textPlaceholder}
                       selectionColor={accent}
                       underlineColorAndroid="transparent"
                       returnKeyType="done"
-                      accessibilityLabel="语音转写与自然语言账单输入框"
-                      testID="voice-transcript-input"
+                      onSubmitEditing={handleParseNow}
+                      accessibilityLabel="底部快捷语音账单输入框"
+                      testID="voice-bottom-text-input"
                     />
                   </View>
                 )}
 
-                {/* Right Action: Parse/Send button in text mode OR Quick '+' manual draft */}
-                {hasTextToSend ? (
+                {/* Right Action: Parse button in text mode OR Quick '+' manual draft */}
+                {hasBottomTextToSend ? (
                   <TouchableOpacity
                     style={[styles.wechatSendBtn, { backgroundColor: accent }]}
                     onPress={handleParseNow}
                     activeOpacity={0.82}
                     accessibilityRole="button"
-                    accessibilityLabel="立即识别账单"
-                    testID="voice-parse-button"
+                    accessibilityLabel="识别底部输入的账单"
+                    testID="voice-bottom-parse-button"
                   >
                     <Text style={styles.wechatSendText}>识别</Text>
                   </TouchableOpacity>
@@ -1503,12 +1568,6 @@ const VoiceBookkeepingContent: React.FC<VoiceBookkeepingContentProps> = ({
                   </TouchableOpacity>
                 )}
               </View>
-
-              {inputMode === 'voice' && !speechSupported ? (
-                <Text style={styles.unsupportedFootnote}>
-                  当前浏览器不支持直接录音，点左侧键盘按钮可输入或用手机键盘听写
-                </Text>
-              ) : null}
             </View>
           </KeyboardAvoidingView>
         </View>
@@ -1595,88 +1654,106 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Layout.page,
-    gap: 14,
+    gap: 16,
     paddingBottom: 24,
   },
-  welcomeCard: {
+  captureCard: {
     backgroundColor: Colors.cardBackground,
     borderRadius: Layout.cardRadius,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderRegular,
     padding: 16,
-    gap: 16,
+    gap: 14,
   },
-  welcomeHeader: {
-    flexDirection: 'row',
+  micCenterBlock: {
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    paddingTop: 4,
   },
-  welcomeBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  micRingContainer: {
+    width: 88,
+    height: 88,
     alignItems: 'center',
     justifyContent: 'center',
-    flexShrink: 0,
   },
-  welcomeTextCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
+  micPulseRing: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.dangerRed,
   },
-  welcomeTitle: {
-    ...Typography.bodyStrong,
-    fontSize: 15,
-    color: Colors.textDark,
+  micButton: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  welcomeSubtitle: {
+  micStatusText: {
     ...Typography.caption,
     color: Colors.textSecondary,
-    lineHeight: 18,
+    textAlign: 'center',
   },
-  spokenCard: {
-    backgroundColor: Colors.cardBackground,
-    borderRadius: Layout.cardRadius,
+  micStatusListening: {
+    color: Colors.dangerRed,
+    fontWeight: '500',
+  },
+  transcriptBox: {
+    borderRadius: Layout.controlRadius,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderRegular,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    backgroundColor: Colors.background,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 8,
     gap: 8,
   },
-  spokenHeaderRow: {
+  transcriptInput: {
+    minHeight: 74,
+    maxHeight: 160,
+    fontSize: 16,
+    lineHeight: 24,
+    color: Colors.textDark,
+    padding: 0,
+    ...webOutlineNone,
+  },
+  inputActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.borderLight,
+    paddingTop: 8,
   },
-  spokenHeaderLeft: {
+  inputActionsLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
   },
-  spokenLabel: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-  },
-  spokenActions: {
-    flexDirection: 'row',
+  clearTextBtn: {
+    minWidth: Layout.touch,
+    minHeight: 36,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    gap: 12,
-  },
-  spokenActionBtn: {
-    minHeight: 28,
     justifyContent: 'center',
-    paddingHorizontal: 4,
   },
-  spokenActionText: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    fontWeight: '500',
-  },
-  spokenText: {
+  clearTextBtnLabel: {
     ...Typography.body,
-    fontSize: 15,
-    lineHeight: 23,
+    color: Colors.textSecondary,
+  },
+  parseNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: Layout.controlRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  parseNowBtnText: {
+    ...Typography.bodyStrong,
     color: Colors.textDark,
   },
   errorBanner: {
@@ -1961,8 +2038,9 @@ const styles = StyleSheet.create({
   },
   wechatBar: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: 8,
+    height: Layout.touch,
   },
   wechatSideBtn: {
     width: Layout.touch,
@@ -1982,7 +2060,7 @@ const styles = StyleSheet.create({
   },
   holdTalkBar: {
     flex: 1,
-    minHeight: Layout.touch,
+    height: Layout.touch,
     borderRadius: 8,
     backgroundColor: Colors.cardBackground,
     borderWidth: StyleSheet.hairlineWidth,
@@ -2008,27 +2086,25 @@ const styles = StyleSheet.create({
   },
   wechatInputWrap: {
     flex: 1,
-    minHeight: Layout.touch,
-    maxHeight: 112,
+    height: Layout.touch,
     borderRadius: 8,
     backgroundColor: Colors.cardBackground,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderRegular,
     paddingHorizontal: 12,
-    paddingVertical: 9,
     justifyContent: 'center',
   },
   wechatTextInput: {
+    height: Layout.touch - 2,
     fontSize: 16,
-    lineHeight: 22,
-    maxHeight: 92,
     color: Colors.textDark,
     padding: 0,
+    paddingVertical: 0,
+    textAlignVertical: 'center',
     ...webOutlineNone,
   },
   wechatSendBtn: {
-    minHeight: 40,
-    marginBottom: 2,
+    height: Layout.touch,
     paddingHorizontal: 14,
     borderRadius: 8,
     alignItems: 'center',
@@ -2038,12 +2114,5 @@ const styles = StyleSheet.create({
   wechatSendText: {
     ...Typography.bodyStrong,
     color: Colors.textDark,
-  },
-  unsupportedFootnote: {
-    ...Typography.caption,
-    fontSize: 11,
-    color: Colors.textMuted,
-    textAlign: 'center',
-    paddingHorizontal: 8,
   },
 });
